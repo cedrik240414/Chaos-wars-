@@ -2,6 +2,8 @@
 // Einheit: Spiel-Pixel (ca. 72 px = 1 m).
 import * as THREE from "../vendor/three.min.js";
 import { camoTexture, sleeveMaterial } from "./characters3d.js";
+import { WEAPONS } from "./sim.js";
+import { CAMOS } from "./skins.js";
 
 const M = {};
 function mats() {
@@ -41,6 +43,16 @@ function cyl(g, r1, r2, len, mat, x = 0, y = 0, z = 0, seg = 12, axis = "z") {
 
 // Liefert { group, muzzle: Vector3, sightY } – sightY = Höhe der Visierlinie über dem Ursprung
 export function buildWeapon(id, camo = "standard") {
+  // Varianten: Grundmodell, etwas längerer/kürzerer Lauf je nach Variante
+  const W = WEAPONS[id];
+  if (W && W.base && W.base !== id) {
+    const r = buildWeapon(W.base, camo);
+    const n = Number(id.split("_")[1]) || 0;
+    const len = 0.9 + ((n * 7) % 5) * 0.05;
+    r.group.scale.z = len;
+    r.muzzle.z *= len;
+    return r;
+  }
   const m = mats();
   const g = new THREE.Group();
   let muzzle = new THREE.Vector3(0, 0, -40), sightY = 3;
@@ -200,7 +212,7 @@ export function buildWeapon(id, camo = "standard") {
   }
   if (camo && camo !== "standard") {
     const cm = camoMat(camo);
-    const targets = camo === "damast" ? [m.steel, m.poly, m.olive] : [m.poly, m.olive, m.tan];
+    const targets = CAMOS[camo] && CAMOS[camo].metal ? [m.steel, m.poly, m.olive] : [m.poly, m.olive, m.tan];
     g.traverse((o) => { if (o.isMesh && targets.includes(o.material)) o.material = cm; });
   }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
@@ -213,7 +225,8 @@ function camoMat(camo) {
     const t = camoTexture("c_" + camo).clone();
     t.needsUpdate = true;
     t.repeat.set(0.35, 0.35);
-    camoMats[camo] = new THREE.MeshStandardMaterial({ map: t, metalness: camo === "damast" ? 0.7 : 0.1, roughness: camo === "damast" ? 0.3 : 0.7 });
+    const metal = CAMOS[camo] && CAMOS[camo].metal;
+    camoMats[camo] = new THREE.MeshStandardMaterial({ map: t, metalness: metal ? 0.7 : 0.1, roughness: metal ? 0.3 : 0.7 });
   }
   return camoMats[camo];
 }

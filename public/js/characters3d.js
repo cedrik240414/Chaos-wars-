@@ -1,6 +1,7 @@
 // Realistische Soldatenfiguren aus Grundformen mit Tarnmuster-Texturen.
 // Blickrichtung des Modells: +X. Höhe ca. 128 px (≈ 1,78 m).
 import * as THREE from "../vendor/three.min.js";
+import { SKINS, CAMOS } from "./skins.js";
 
 const PATTERNS = {
   wald: { base: "#5a5f3c", spots: ["#2f3a22", "#6b5a3a", "#1f1f18"], style: "blob" },
@@ -18,13 +19,14 @@ const PATTERNS = {
 const texCache = {};
 export function camoTexture(id) {
   if (texCache[id]) return texCache[id];
-  const p = PATTERNS[id] || PATTERNS.wald;
+  const extra = id.startsWith("c_") ? CAMOS[id.slice(2)] : SKINS[id];
+  const p = PATTERNS[id] || (extra && extra.pattern) || PATTERNS.wald;
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const g = c.getContext("2d");
   g.fillStyle = p.base;
   g.fillRect(0, 0, 256, 256);
-  let seed = id.length * 977;
+  let seed = [...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) >>> 0;
   const R = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   if (p.style === "blob") {
     for (let i = 0; i < 70; i++) {
@@ -73,7 +75,7 @@ function mat(key, make) {
 export function skinMaterials(skin) {
   const camo = mat("camo_" + skin, () => new THREE.MeshStandardMaterial({ map: camoTexture(skin), roughness: 0.95 }));
   const special = skin === "spezial";
-  const vestCol = { wald: 0x4b5034, wueste: 0xa48c64, urban: 0x4d5155, schnee: 0xcfd3d6, spezial: 0x1c1d1f, multicam: 0x7a7354 }[skin] || 0x4b5034;
+  const vestCol = { wald: 0x4b5034, wueste: 0xa48c64, urban: 0x4d5155, schnee: 0xcfd3d6, spezial: 0x1c1d1f, multicam: 0x7a7354 }[skin] || (SKINS[skin] && SKINS[skin].vest) || 0x4b5034;
   return {
     camo,
     vest: mat("vest_" + skin, () => new THREE.MeshStandardMaterial({ color: vestCol, roughness: 0.85 })),

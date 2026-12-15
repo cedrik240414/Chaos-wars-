@@ -158,7 +158,7 @@ function statBar(label, v) {
 function weaponStats(w) {
   const W = WEAPONS[w];
   if (W.melee) return statBar("Schaden", W.dmg / 100) + statBar("Tempo", 0.55 / W.cd) + statBar("Laufen", (W.speedMul - 0.8) / 0.4);
-  if (W.util) return w === "grenade" ? statBar("Schaden", 0.95) + statBar("Radius", 0.8) + statBar("Anzahl", 0.5) : statBar("Heilung", 0.6) + statBar("Anzahl", 0.5);
+  if (W.util) return W.base === "grenade" ? statBar("Schaden", W.dmg / 100) + statBar("Radius", W.radius / 200) + statBar("Anzahl", W.count / 3) : statBar("Heilung", W.heal / 100) + statBar("Anzahl", W.count / 3);
   const dps = (W.dmg * W.pellets) / W.cd;
   return statBar("Schaden", (W.dmg * W.pellets) / 110) + statBar("Feuerrate", 0.066 / W.cd) + statBar("Reichweite", Math.min(1, W.falloff[1] / 1300) * (W.life > 0.5 ? 1 : 0.5)) +
     statBar("Genauigkeit", 1 - W.ads * 8 - W.spread * 2) + statBar("Magazin", W.mag / 32) + statBar("DPS", dps / 340);
@@ -175,27 +175,72 @@ async function tryBuy(key, name) {
   sfx("kill");
   return true;
 }
+// Vorschaubilder erst rendern, wenn sie sichtbar werden (bei 300 Sachen wichtig)
+const thumbObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting || !e.target._make) continue;
+    const img = e.target._make();
+    e.target._make = null;
+    thumbObserver.unobserve(e.target);
+    if (img) e.target.appendChild(img);
+  }
+}, { rootMargin: "200px" }) : null;
+function lazyThumb(make, cls = "") {
+  const d = document.createElement("div");
+  d.className = "thumb " + cls;
+  if (thumbObserver) { d._make = make; thumbObserver.observe(d); }
+  else { const img = make(); if (img) d.appendChild(img); }
+  return d;
+}
+let shopTab = 0, shopFilter = "alle";
+const SHOP_TABS = [...SLOT_NAMES.map((n, i) => ({ name: n, slot: i })), { name: "Skins", key: "skin" }, { name: "Tarnungen", key: "camo" }];
 function renderLoadout() {
   showCoins();
   const box = $("loadoutSlots");
   box.innerHTML = "";
-  SLOT_CHOICES.forEach((choices, slot) => {
-    const sec = document.createElement("div");
-    sec.className = "lo-slot";
-    sec.innerHTML = `<h3>${slot + 1}. ${SLOT_NAMES[slot]}</h3>`;
-    const opts = document.createElement("div");
-    opts.className = "lo-opts";
-    for (const w of choices) {
-      const b = document.createElement("button");
+  // Reiter
+  const tabs = document.createElement("div");
+  tabs.className = "seg shop-tabs";
+  SHOP_TABS.forEach((t, i) => {
+    const b = document.createElement("button");
+    b.textContent = t.name;
+    b.className = i === shopTab ? "on" : "";
+    b.onclick = () => { shopTab = i; renderLoadout(); };
+    tabs.appendChild(b);
+  });
+  box.appendChild(tabs);
+  const filt = document.createElement("div");
+  filt.className = "seg shop-filter";
+  for (const [k, label] of [["alle", "Alle"], ["besitz", "Meine"], ["kaufen", "Zu kaufen"]]) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.className = k === shopFilter ? "on" : "";
+    b.onclick = () => { shopFilter = k; renderLoadout(); };
+    filt.appendChild(b);
+  }
+  box.appendChild(filt);
+  const tab = SHOP_TABS[shopTab];
+  const opts = document.createElement("div");
+  opts.className = "lo-opts";
+  const keep = (own) => shopFilter === "alle" || (shopFilter === "besitz" ? own : !own);
+  const sortByPrice = (a, b) => (PRICES[a] || 0) - (PRICES[b] || 0);
+  if (tab.slot !== undefined) {
+    const slot = tab.slot;
+    const list = [...SLOT_CHOICES[slot]].sort(sortByPrice);
+    for (const w of list) {
       const own = isOwned(w);
+      if (!keep(own)) continue;
+      const W = WEAPONS[w];
+      const b = document.createElement("button");
       b.className = "lo-opt" + (myLoadout[slot] === w ? " on" : "") + (own ? "" : " locked");
-      const img = weaponThumb(w, myCamo);
-      if (img) b.appendChild(img);
+      b.appendChild(lazyThumb(() => weaponThumb(w, myCamo)));
       const t = document.createElement("div");
-      t.innerHTML = `<b>${own ? "" : "🔒 "}${WEAPONS[w].name}</b>${weaponStats(w)}${own ? "" : `<span class="price">Kaufen: ${PRICES[w]} 🪙</span>`}`;
+      t.innerHTML = `<b></b><small class="muted traits"></small>${weaponStats(w)}${own ? "" : `<span class="price">${PRICES[w]} 🪙</span>`}`;
+      t.querySelector("b").textContent = (own ? "" : "🔒 ") + W.name;
+      t.querySelector(".traits").textContent = W.traits ? W.traits.join(" · ") : W.tier ? "" : "Standard";
       b.appendChild(t);
       b.onclick = async () => {
-        if (!own && !(await tryBuy(w, WEAPONS[w].name))) return;
+        if (!own && !(await tryBuy(w, W.name))) return;
         myLoadout[slot] = w;
         loadoutSummary();
         renderLoadout();
@@ -203,44 +248,33 @@ function renderLoadout() {
       };
       opts.appendChild(b);
     }
-    sec.appendChild(opts);
-    box.appendChild(sec);
-  });
-  // Skins & Waffentarnung
-  const addPicker = (title, prefix, ids, table, cur, thumb, set) => {
-    const sec = document.createElement("div");
-    sec.className = "lo-slot";
-    sec.innerHTML = `<h3>${title}</h3>`;
-    const opts = document.createElement("div");
-    opts.className = "lo-opts";
+  } else {
+    const isSkin = tab.key === "skin";
+    const ids = (isSkin ? SKIN_IDS : CAMO_IDS).map((id) => tab.key + ":" + id).sort(sortByPrice).map((k) => k.split(":")[1]);
+    const table = isSkin ? SKINS : CAMOS;
+    const cur = isSkin ? mySkin : myCamo;
     for (const id of ids) {
-      const b = document.createElement("button");
-      const key = prefix + id;
+      const key = tab.key + ":" + id;
       const own = isOwned(key);
+      if (!keep(own)) continue;
+      const b = document.createElement("button");
       b.className = "lo-opt" + (cur === id ? " on" : "") + (own ? "" : " locked");
-      const img = thumb(id);
-      if (img) b.appendChild(img);
+      b.appendChild(lazyThumb(() => (isSkin ? weaponThumb("ar", myCamo, id) : weaponThumb("ar", id)), isSkin ? "tall" : ""));
       const t = document.createElement("div");
-      t.innerHTML = `<b></b><small class="muted"></small>${own ? "" : `<br><span class="price">Kaufen: ${PRICES[key]} 🪙</span>`}`;
+      t.innerHTML = `<b></b><small class="muted"></small>${own ? "" : `<br><span class="price">${PRICES[key]} 🪙</span>`}`;
       t.querySelector("b").textContent = (own ? "" : "🔒 ") + table[id].name;
       t.querySelector("small").textContent = table[id].desc;
       b.appendChild(t);
       b.onclick = async () => {
         if (!own && !(await tryBuy(key, table[id].name))) return;
-        set(id); loadoutSummary(); renderLoadout(); sendLook();
+        if (isSkin) mySkin = id; else myCamo = id;
+        loadoutSummary(); renderLoadout(); sendLook();
       };
       opts.appendChild(b);
     }
-    sec.appendChild(opts);
-    box.appendChild(sec);
-  };
-  addPicker("🪖 Skin (Spielerfigur)", "skin:", SKIN_IDS, SKINS, mySkin, (id) => {
-    const img = weaponThumb("ar", myCamo, id);
-    if (img) img.style.height = "120px";
-    return img;
-  }, (id) => { mySkin = id; });
-  addPicker("🎨 Waffen-Tarnung", "camo:", CAMO_IDS, CAMOS, myCamo, (id) => weaponThumb(myLoadout[0], id),
-    (id) => { myCamo = id; });
+  }
+  if (!opts.children.length) opts.innerHTML = '<p class="muted">Hier ist nichts.</p>';
+  box.appendChild(opts);
 }
 $("btnLoadout").onclick = () => { loadoutReturn = "menu"; renderLoadout(); show("loadout"); };
 $("btnLobbyLoadout").onclick = () => { loadoutReturn = "lobby"; renderLoadout(); show("loadout"); };
@@ -1227,7 +1261,7 @@ function frame(now) {
   // Fadenkreuz & Zielfernrohr
   const W = WEAPONS[curW];
   const ch = $("crosshair");
-  const sniperScope = ads && curW === "sniper";
+  const sniperScope = ads && W.base === "sniper";
   $("scope").classList.toggle("hidden", !sniperScope);
   ch.classList.toggle("melee", !!(W.melee || W.util));
   ch.style.display = sniperScope || (ads && !W.melee) ? "none" : "";

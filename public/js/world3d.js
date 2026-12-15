@@ -726,12 +726,7 @@ export class World {
     const holder = new THREE.Group();
     this.camera.add(holder);
     this.viewModels = {};
-    for (const id of WEAPON_IDS) {
-      const wm = buildWeapon(id, this.opts.camo);
-      wm.group.visible = false;
-      holder.add(wm.group);
-      this.viewModels[id] = wm;
-    }
+    this.viewHolder = holder;
     this.arms = buildArms(this.opts.skin);
     holder.add(this.arms);
     // Mündungsfeuer
@@ -757,12 +752,24 @@ export class World {
     return holder;
   }
 
+  // Waffenmodell für die Ego-Ansicht erst bauen, wenn es gebraucht wird
+  viewModel(id) {
+    if (!id || !WEAPONS[id]) return null;
+    if (!this.viewModels[id]) {
+      const wm = buildWeapon(id, this.opts.camo);
+      wm.group.visible = false;
+      this.viewHolder.add(wm.group);
+      this.viewModels[id] = wm;
+    }
+    return this.viewModels[id];
+  }
+
   shoot(wid) {
     const w = WEAPONS[wid] || {};
     if (w.melee || w.util) { this.swing = 1; return; }
-    this.recoil = wid === "sniper" || wid === "shotgun" ? 1.6 : wid === "revolver" ? 1.3 : 1;
+    this.recoil = w.base === "sniper" || w.base === "shotgun" ? 1.6 : w.base === "revolver" ? 1.3 : 1;
     this.flashT = 0.045;
-    const vm = this.viewModels[wid];
+    const vm = this.viewModel(wid);
     if (vm) this.flash.position.copy(vm.muzzle).multiplyScalar(0.36).add(vm.group.position);
   }
 
@@ -788,11 +795,12 @@ export class World {
     // Waffe animieren
     const wid = view.weapon;
     if (wid !== this.curWeapon) {
+      this.viewModel(wid);
       for (const id in this.viewModels) this.viewModels[id].group.visible = id === wid;
       this.curWeapon = wid;
       this.switchAnim = 1;
     }
-    const vm = this.viewModels[wid];
+    const vm = this.viewModel(wid);
     const w = WEAPONS[wid] || {};
     this.recoil = Math.max(0, this.recoil - dt * 8);
     this.swing = Math.max(0, this.swing - dt * 3.2);
@@ -805,7 +813,7 @@ export class World {
       vm.group.scale.setScalar(VS);
       this.arms.scale.setScalar(VS);
       const hip = new THREE.Vector3(6.5, -6.8, -15), ads = new THREE.Vector3(0, -vm.sightY * VS, -13);
-      if (wid === "sniper") ads.z = -6;
+      if (w.base === "sniper") ads.z = -6;
       const pos = hip.lerp(ads, this.adsT);
       pos.x += sway * 0.6 * (1 - this.adsT);
       pos.y += Math.abs(sway) * 0.5 * (1 - this.adsT) - this.reloadAnim * 9 - this.switchAnim * 14;
@@ -819,7 +827,7 @@ export class World {
       }
       if (w.util) vm.group.position.z -= Math.sin(this.swing * Math.PI) * 8;
       // Scharfschützen-Zielfernrohr: Waffe beim vollen Zielen ausblenden
-      vm.group.visible = !(wid === "sniper" && this.adsT > 0.85);
+      vm.group.visible = !(w.base === "sniper" && this.adsT > 0.85);
       this.arms.visible = vm.group.visible && !w.util;
       this.arms.position.copy(vm.group.position);
       this.arms.rotation.copy(vm.group.rotation);

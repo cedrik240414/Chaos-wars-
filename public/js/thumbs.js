@@ -52,10 +52,11 @@ export function weaponThumb(id, camo = "standard", soldier = null) {
       r.render(scene, cam);
       cache[key] = r.domElement.toDataURL();
       scene.remove(holder);
+      holder.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
     }
     const img = new Image();
     img.src = cache[key];
-    img.style.cssText = "width:100%;height:70px;object-fit:contain;display:block";
+    img.style.cssText = "width:100%;height:100%;object-fit:contain;display:block";
     return img;
   } catch {
     return null;

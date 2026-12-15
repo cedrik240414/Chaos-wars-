@@ -8,6 +8,18 @@ export const PRICES = {
   // Waffen-Tarnungen
   "camo:standard": 0, "camo:wueste": 100, "camo:wald": 100, "camo:urban": 150, "camo:damast": 800,
 };
+// Preise für Varianten, Skins und Tarnungen (gestaffelt nach Stufe)
+import { WEAPONS } from "./sim.js";
+import { SKINS, CAMOS } from "./skins.js";
+const round50 = (n) => Math.round(n / 50) * 50;
+for (const id in WEAPONS) {
+  const w = WEAPONS[id];
+  if (id in PRICES || !w.tier) continue;
+  const basePrice = Math.max(PRICES[w.base] || 0, w.melee || w.util ? 100 : 200);
+  PRICES[id] = round50(basePrice + w.tier * (w.slot === 0 ? 120 : 70));
+}
+for (const id in SKINS) if (!(("skin:" + id) in PRICES)) PRICES["skin:" + id] = round50(150 + SKINS[id].tier * 35);
+for (const id in CAMOS) if (!(("camo:" + id) in PRICES)) PRICES["camo:" + id] = round50(100 + CAMOS[id].tier * 40);
 // Belohnungen [online, gegen Bots]
 export const REWARDS = { kill: [25, 10], round: [20, 8], match: [75, 25] };
 

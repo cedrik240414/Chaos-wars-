@@ -12,7 +12,8 @@ Live: https://chaos-wars.cedrikve.workers.dev
 - Ego-Perspektive in 3D (three.js), Maus/Tastatur und Touch-Steuerung (Handy/Tablet)
 - 5 große Karten: **Kleinstadt** (Häuser, Kirche, Marktplatz), **Hochhaus** (Büroetage im 40. Stock), Lagerhalle, Insel, Arena
 - Springen (Leertaste / ⤒) mit Sprung- und Laufanimationen; über niedrige Mauern, Autos, Zäune und Tische springen
-- Münzen für Kills, gewonnene Runden und Matches – im Hauptmenü (🛒 Shop) neue Waffen, Skins und Tarnungen kaufen
+- Münzen für Kills, gewonnene Runden und Matches – im Shop je 50 Hauptwaffen, Zweitwaffen, Nahkampfwaffen, Extras, Skins und Tarnungen
+- Lobby als 3D-Bühne: alle Spieler stehen mit Skin und Waffe nebeneinander
 - Inventar mit 4 Plätzen, im Hauptmenü wählbar:
   Hauptwaffe (Sturmgewehr, MP, Schrotflinte, Präzisionsgewehr, Scharfschützengewehr, Maschinengewehr), Zweitwaffe (Pistole, Revolver),
   Nahkampf (Messer, Axt), Extra (Granate, Medikit)
