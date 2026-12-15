@@ -232,7 +232,7 @@ export class Lobby {
       matchmade: this.matchmade,
       countdown: this.countdown,
       ranked: this.isRanked(),
-      players: [...this.members.values()].map((m) => ({ id: m.id, name: m.name, team: m.team, bot: m.bot, skin: m.skin, camo: m.camo })),
+      players: [...this.members.values()].map((m) => ({ id: m.id, name: m.name, team: m.team, bot: m.bot, skin: m.skin, camo: m.camo, w: m.loadout ? m.loadout[0] : "ar" })),
     };
   }
 

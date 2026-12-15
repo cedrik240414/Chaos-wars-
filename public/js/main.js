@@ -6,6 +6,7 @@ import {
 import { MAP_LIST, DEFAULT_MAP } from "./maps.js";
 import { buildMapLayer, drawMapPreview } from "./render.js";
 import { World } from "./world3d.js";
+import { LobbyStage } from "./lobby3d.js";
 import { weaponThumb } from "./thumbs.js";
 import { SKINS, CAMOS, SKIN_IDS, CAMO_IDS, cleanSkin, cleanCamo } from "./skins.js";
 import { PRICES, REWARDS, account, setAccount, getCoins, addCoinsPreview, isOwned } from "./shop.js";
@@ -15,7 +16,7 @@ const TICK = 0.05;
 const API = (window.CHAOS_SERVER || "").replace(/\/$/, "");
 
 // ---------------- Account ----------------
-let myVersion = null, updateReady = false;
+let myVersion = null, updateReady = false, stage = null;
 const profile = { id: "", name: "" };
 function myName() { return profile.name; }
 async function api(route, body = {}) {
@@ -39,6 +40,7 @@ function show(name) {
   if (updateReady && !game && (name === "menu" || name === "training")) { location.reload(); return; }
   if (name === "menu" && account.acc) refreshAccount();
   for (const s of screens) $(s).classList.toggle("hidden", s !== name);
+  if (stage) name === "lobby" ? stage.start() : stage.stop();
   $("hud").classList.toggle("hidden", name !== "game");
   if (name !== "game") $("endScreen").classList.add("hidden");
 }
@@ -325,12 +327,22 @@ class NetLobby {
     const q = new URLSearchParams({ tk: localStorage.getItem("cw_token") || "", lo: myLoadout.join(","), sk: mySkin, cm: myCamo });
     if (mm) q.set("mm", "1");
     this.ws = new WebSocket(`${base}/api/lobby/${code}/ws?${q}`);
-    this.ws.onmessage = (e) => handleServerMsg(JSON.parse(e.data));
+    this.ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === "lobby") this.joined = true;
+      if (m.t === "error" && !this.joined) this.lastError = m.msg;
+      handleServerMsg(m);
+    };
     this.ws.onclose = () => {
       if (transport !== this) return;
       transport = null;
       stopGame();
-      if (!leaving) { toast("Verbindung zur Lobby getrennt"); show("menu"); }
+      if (!leaving) {
+        const why = this.lastError;
+        toast(why ? "❌ " + why : "Verbindung zur Lobby getrennt", 4000);
+        if (why === "Bitte neu anmelden") logout("Bitte melde dich neu an");
+        else show("menu");
+      }
     };
     this.ws.onerror = () => {};
     this.pingTimer = setInterval(() => this.send({ t: "ping", c: performance.now() }), 2000);
@@ -406,6 +418,13 @@ $("chatForm").onsubmit = (e) => {
 
 function renderLobby(L) {
   lobby = L;
+  if (!stage) {
+    try { stage = new LobbyStage($("lobbyStage"), $("stageTags")); } catch { stage = false; }
+  }
+  if (stage) {
+    stage.setPlayers(L.players, profile.id, L.hostId);
+    if (!$("lobby").classList.contains("hidden")) stage.start();
+  }
   const isHost = L.hostId === profile.id;
   document.body.classList.toggle("is-host", isHost && !L.matchmade);
   $("lobbyCode").textContent = L.code;
