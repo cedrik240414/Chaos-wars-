@@ -195,6 +195,26 @@ function drawWall(ctx, w, R) {
       ctx.beginPath(); ctx.moveTo(w.x, w.y); ctx.lineTo(w.x + w.w, w.y + w.h); ctx.moveTo(w.x + w.w, w.y); ctx.lineTo(w.x, w.y + w.h); ctx.stroke();
       break;
     }
+    case "block": case "blocklow":
+      ctx.fillStyle = w.kind === "block" ? "#7a7f87" : "#a3a8b0";
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = "#f2f3f5"; ctx.lineWidth = 3; ctx.strokeRect(w.x + 2, w.y + 2, w.w - 4, w.h - 4);
+      break;
+    case "container": {
+      const cols = ["#a33a2c", "#2f5f8a", "#2f7a4a", "#c27a24", "#6b6f74"];
+      ctx.fillStyle = cols[Math.floor(R() * cols.length)];
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = "rgba(0,0,0,.3)"; ctx.lineWidth = 2;
+      const along = w.w >= w.h;
+      for (let i = 8; i < (along ? w.w : w.h); i += 12) { ctx.beginPath(); if (along) { ctx.moveTo(w.x + i, w.y); ctx.lineTo(w.x + i, w.y + w.h); } else { ctx.moveTo(w.x, w.y + i); ctx.lineTo(w.x + w.w, w.y + i); } ctx.stroke(); }
+      break;
+    }
+    case "train":
+      ctx.fillStyle = "#c9cdd2"; ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.fillStyle = "#c0392b"; ctx.fillRect(w.x, w.y + w.h / 2 - 5, w.w, 10);
+      break;
+    case "water":
+      ctx.fillStyle = "#2d6f8f"; ctx.fillRect(w.x, w.y, w.w, w.h); break;
     case "neon":
       ctx.fillStyle = "#151726";
       ctx.fillRect(w.x, w.y, w.w, w.h);

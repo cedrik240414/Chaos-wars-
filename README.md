@@ -10,7 +10,7 @@ Live: https://chaos-wars.cedrikve.workers.dev
 - Admin (Account `crim`): Münzen an Spieler oder sich selbst geben, Spieler bannen/entsperren
 - Automatische Updates: Nach einem Deploy lädt sich das Spiel von selbst neu (mitten im Spiel erst nach dem Match)
 - Ego-Perspektive in 3D (three.js), Maus/Tastatur und Touch-Steuerung (Handy/Tablet)
-- 5 große Karten: **Kleinstadt** (Häuser, Kirche, Marktplatz), **Hochhaus** (Büroetage im 40. Stock), Lagerhalle, Insel, Arena
+- 11 Karten: **Kleinstadt**, **Hochhaus**, **Duell-Arena** und **Kreuzfeuer** (kompakte Arenen für Duelle), **Hafen**, **Bahnhof**, **Tiefgarage**, **Baustelle**, Lagerhalle, Insel, Arena
 - Springen (Leertaste / ⤒) mit Sprung- und Laufanimationen; über niedrige Mauern, Autos, Zäune und Tische springen
 - Münzen für Kills, gewonnene Runden und Matches – im Shop je 50 Hauptwaffen, Zweitwaffen, Nahkampfwaffen, Extras, Skins und Tarnungen
 - Lobby als 3D-Bühne: alle Spieler stehen mit Skin und Waffe nebeneinander

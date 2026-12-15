@@ -15,6 +15,12 @@ const THEMES = {
   innenhof: { sky: 0xaeb8bc, fog: [0xaeb8bc, 900, 3600], hemi: [0xd8e2e6, 0x4a5a3c, 1.1], sun: 0.9, edge: 0x6f7a6a, edgeH: 120 },
   lagerhalle: { sky: 0x24262c, fog: [0x24262c, 600, 2600], hemi: [0xbfc6d6, 0x3a3c40, 1.0], sun: 0.7, edge: 0x4a4d55, edgeH: 520 },
   insel: { sky: 0x8fd0ff, fog: [0x8fd0ff, 1400, 5000], hemi: [0xffffff, 0xd6c28a, 1.1], sun: 1.4, edge: 0x2d7fa8, edgeH: 6 },
+  duell: { sky: 0xb9d4ea, fog: [0xc8dbe9, 1600, 5200], hemi: [0xffffff, 0xb0b6be, 1.25], sun: 1.3, edge: 0xe6e8ec, edgeH: 260 },
+  kreuz: { sky: 0x8fa6bb, fog: [0x8fa6bb, 1400, 4800], hemi: [0xe8eef4, 0x45494f, 1.1], sun: 1.2, edge: 0x5a5e66, edgeH: 300 },
+  hafen: { sky: 0x9cb8cc, fog: [0xa9bfcf, 1800, 6500], hemi: [0xeef3f6, 0x5a5d60, 1.1], sun: 1.35, edge: 0x6b6e72, edgeH: 120, water: true },
+  bahnhof: { sky: 0xaab9c6, fog: [0xb4c1cc, 1600, 6000], hemi: [0xeef1f4, 0x6a665e, 1.1], sun: 1.25, edge: 0x7a776f, edgeH: 200 },
+  tiefgarage: { sky: 0x1a1b1e, fog: [0x1a1b1e, 900, 3200], hemi: [0xe2e6ec, 0x45474c, 1.35], sun: 0.35, edge: 0x55585c, edgeH: 330, ceiling: 330 },
+  baustelle: { sky: 0xc4d3df, fog: [0xc9d6e0, 1600, 6000], hemi: [0xfff6e8, 0x7a6448, 1.2], sun: 1.45, edge: 0x8a8f94, edgeH: 160 },
   arena: { sky: 0x0f0c20, fog: [0x0f0c20, 700, 2600], hemi: [0x8a7cff, 0x221d40, 0.9], sun: 0.5, edge: 0x7c5cff, edgeH: 220 },
 };
 
@@ -112,6 +118,7 @@ export class World {
     scene.add(outer);
     if (th.glass) this.buildSkyline(map);
     if (map.id === "kleinstadt") this.buildTownBackdrop(map);
+    if (th.ceiling) this.buildCeiling(map, th.ceiling);
 
     this.buildWalls(map, th);
     this.buildRocks(map);
@@ -355,6 +362,27 @@ export class World {
           break;
         }
         case "neon": this.addBox(cx, 90, cz, w.w, 180, w.h, mats.neon); break;
+        case "block": case "blocklow": {
+          // saubere Arena-Deckung mit heller Kante
+          const h = w.kind === "block" ? 170 : 70;
+          const side = cx < map.w * 0.45 ? 0xb76b72 : cx > map.w * 0.55 ? 0x6b8cb7 : 0x8b9097;
+          this.addBox(cx, h / 2, cz, w.w, h, w.h, this.flatMat(map.id === "duell" ? side : 0x7a7f87));
+          this.addBox(cx, h + 3, cz, w.w + 4, 6, w.h + 4, this.flatMat(0xf2f3f5));
+          break;
+        }
+        case "container": this.buildContainer(w, R); break;
+        case "train": this.buildTrain(w, R); break;
+        case "water": {
+          const wm = new THREE.MeshStandardMaterial({ color: 0x2b6f92, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.9 });
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(w.w + 4000, w.h + 3000), wm);
+          m.rotation.x = -Math.PI / 2;
+          m.position.set(cx, 1, w.y + w.h - (w.h + 3000) / 2);
+          this.scene.add(m);
+          // Kaimauer mit Pollern
+          this.addBox(cx, -10, w.y + w.h - 10, w.w, 40, 20, this.flatMat(0x8a8d90));
+          for (let x = w.x + 120; x < w.x + w.w; x += 400) this.addBox(x, 22, w.y + w.h - 10, 18, 26, 18, this.flatMat(0x303236));
+          break;
+        }
         case "wood": this.addBox(cx, 60, cz, w.w, 120, w.h, mats.wood); break;
         default: this.addBox(cx, 150, cz, w.w, 300, w.h, mats.wall);
       }
@@ -605,6 +633,60 @@ export class World {
       m.position.set(r.x + r.w / 2, 272, r.y + r.h / 2);
       m.castShadow = true;
       this.scene.add(m);
+    }
+  }
+
+  // Betondecke mit Leuchtstoffröhren (Tiefgarage)
+  flatMat(color) {
+    this._flat = this._flat || {};
+    return this._flat[color] || (this._flat[color] = new THREE.MeshStandardMaterial({ color, roughness: 0.75 }));
+  }
+
+  // Schiffscontainer mit Wellblech
+  buildContainer(w, R) {
+    const cx = w.x + w.w / 2, cz = w.y + w.h / 2;
+    const colors = ["#a33a2c", "#2f5f8a", "#2f7a4a", "#c27a24", "#6b6f74", "#7a3a6b"];
+    const col = colors[Math.floor(R() * colors.length)];
+    this._tex = this._tex || {};
+    const tex = (this._tex["ct" + col] = this._tex["ct" + col] || canvasTex(128, 128, (g) => {
+      g.fillStyle = col; g.fillRect(0, 0, 128, 128);
+      for (let x = 0; x < 128; x += 8) { g.fillStyle = "rgba(0,0,0,.22)"; g.fillRect(x, 0, 3, 128); g.fillStyle = "rgba(255,255,255,.08)"; g.fillRect(x + 4, 0, 2, 128); }
+      g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, 0, 128, 6); g.fillRect(0, 122, 128, 6);
+    })).clone();
+    tex.repeat.set(Math.max(1, Math.round(Math.max(w.w, w.h) / 60)), 1);
+    const h = 150 + (R() < 0.35 ? 150 : 0); // manchmal zwei übereinander
+    this.addBox(cx, h / 2, cz, w.w, h, w.h, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.3 }));
+  }
+
+  // Zugwaggon mit Fenstern
+  buildTrain(w, R) {
+    const cx = w.x + w.w / 2, cz = w.y + w.h / 2;
+    this._tex = this._tex || {};
+    const tex = (this._tex.train = this._tex.train || canvasTex(256, 128, (g) => {
+      g.fillStyle = "#d9dde2"; g.fillRect(0, 0, 256, 128);
+      g.fillStyle = "#c0392b"; g.fillRect(0, 92, 256, 14);
+      g.fillStyle = "#2b3440"; for (let x = 12; x < 256; x += 62) g.fillRect(x, 26, 46, 44);
+      g.fillStyle = "#555"; g.fillRect(0, 118, 256, 10);
+    })).clone();
+    tex.repeat.set(Math.max(1, Math.round(Math.max(w.w, w.h) / 200)), 1);
+    const along = w.w >= w.h;
+    const m = this.addBox(cx, 125, cz, w.w, 210, w.h, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.2 }));
+    m.material.map.rotation = along ? 0 : Math.PI / 2;
+    this.addBox(cx, 236, cz, along ? w.w - 10 : w.w - 20, 12, along ? w.h - 20 : w.h - 10, this.flatMat(0x8d9399));
+    this.addBox(cx, 10, cz, along ? w.w - 40 : w.w - 30, 20, along ? w.h - 30 : w.h - 40, this.flatMat(0x222326)); // Fahrwerk
+  }
+
+  buildCeiling(map, h) {
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(map.w, map.h), new THREE.MeshLambertMaterial({ color: 0x55575b }));
+    c.rotation.x = Math.PI / 2;
+    c.position.set(map.w / 2, h, map.h / 2);
+    this.scene.add(c);
+    const lamp = new THREE.MeshBasicMaterial({ color: 0xf2f6ff });
+    for (let x = 250; x < map.w; x += 500) for (let z = 250; z < map.h; z += 450) this.addBox(x, h - 4, z, 160, 6, 18, lamp, false);
+    for (let x = 500; x < map.w; x += 1000) for (let z = 450; z < map.h; z += 900) {
+      const pl = new THREE.PointLight(0xe8f0ff, 1.6, 1100, 1.2);
+      pl.position.set(x, h - 30, z);
+      this.scene.add(pl);
     }
   }
 

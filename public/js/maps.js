@@ -244,8 +244,207 @@ const HOCHHAUS = (() => {
   return m;
 })();
 
-export const MAPS = { kleinstadt: KLEINSTADT, hochhaus: HOCHHAUS, lagerhalle: LAGERHALLE, insel: INSEL, arena: ARENA };
-export const MAP_LIST = [KLEINSTADT, HOCHHAUS, LAGERHALLE, INSEL, ARENA];
+// ---------------- Duell-Arena (kompakte Arena im Stil von Duell-Shootern) ----------------
+const DUELL = (() => {
+  const W = 2400, H = 1500;
+  const m = {
+    id: "duell", name: "Duell-Arena", desc: "Kompakte, symmetrische Arena mit Deckungsblöcken – gemacht für schnelle Duelle.",
+    w: W, h: H, ground: "#c9ccd1",
+    spawns: [{ x: 60, y: 600, w: 180, h: 300 }, { x: W - 240, y: 600, w: 180, h: 300 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#c9ccd1", pattern: "tiles" },
+      { type: "rect", x: 0, y: 0, w: 420, h: H, color: "#d9b9bb", pattern: "tiles" },
+      { type: "rect", x: W - 420, y: 0, w: 420, h: H, color: "#b9c8db", pattern: "tiles" },
+      { type: "ring", x: W / 2, y: H / 2, r1: 150, r2: 166, color: "#f2f3f5" },
+      { type: "rect", x: W / 2 - 4, y: 0, w: 8, h: H, color: "#f2f3f5" },
+    ],
+    walls: [], rocks: [], slow: [], roofs: [], lights: [],
+  };
+  mirror(m, [
+    // Mitte: hoher Block + niedrige Blöcke
+    [W / 2 - 70, H / 2 - 70, 140, 140, "block", true],
+    [W / 2 - 40, 230, 80, 220, "blocklow", true], [W / 2 - 40, H - 450, 80, 220, "blocklow", true],
+    // Flanken
+    [520, 180, 220, 70, "block"], [520, H - 250, 220, 70, "block"],
+    [760, 560, 70, 380, "block"], [980, 300, 160, 70, "blocklow"], [980, H - 370, 160, 70, "blocklow"],
+    [440, 520, 70, 120, "blocklow"], [440, H - 640, 70, 120, "blocklow"],
+    [880, 80, 70, 160, "block"], [880, H - 240, 70, 160, "block"],
+    [300, 260, 120, 60, "block"], [300, H - 320, 120, 60, "block"],
+  ]);
+  mirrorRocks(m, [[1060, 750, 26, "pillar"]]);
+  return m;
+})();
+
+// ---------------- Kreuzfeuer (Arena mit Gängen) ----------------
+const KREUZ = (() => {
+  const W = 2600, H = 1800;
+  const m = {
+    id: "kreuz", name: "Kreuzfeuer", desc: "Arena mit drei Gängen und einem Turm in der Mitte – wähle deinen Weg.",
+    w: W, h: H, ground: "#4b4f57",
+    spawns: [{ x: 60, y: 750, w: 180, h: 300 }, { x: W - 240, y: 750, w: 180, h: 300 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#4b4f57", pattern: "tiles" },
+      { type: "rect", x: 0, y: 820, w: W, h: 160, color: "#5d626b", pattern: "tiles" },
+      { type: "rect", x: 0, y: 0, w: W, h: 70, color: "#c9a227", pattern: "hazard" },
+      { type: "rect", x: 0, y: H - 70, w: W, h: 70, color: "#c9a227", pattern: "hazard" },
+    ],
+    walls: [], rocks: [], slow: [], roofs: [], lights: [],
+  };
+  mirror(m, [
+    [W / 2 - 110, H / 2 - 110, 220, 220, "block", true],
+    // Gangwände
+    [420, 520, 640, 60, "wall"], [420, 1220, 640, 60, "wall"],
+    [1240, 360, 120, 60, "wall", true], [1240, 1380, 120, 60, "wall", true],
+    // Deckung im oberen und unteren Gang
+    [560, 240, 90, 90, "block"], [880, 330, 160, 60, "blocklow"], [560, H - 330, 90, 90, "block"], [880, H - 390, 160, 60, "blocklow"],
+    // Mittelgang
+    [520, 860, 80, 80, "blocklow"], [820, 760, 60, 280, "block"],
+    [300, 600, 60, 160, "blocklow"], [300, 1040, 60, 160, "blocklow"],
+  ]);
+  mirrorRocks(m, [[1080, 180, 24, "barrel"], [1080, H - 180, 24, "barrel"]]);
+  return m;
+})();
+
+// ---------------- Hafen ----------------
+const HAFEN = (() => {
+  const W = 3400, H = 2400;
+  const m = {
+    id: "hafen", name: "Hafen", desc: "Containerhafen mit Kränen, Stapeln und engen Gassen zwischen den Containern.",
+    w: W, h: H, ground: "#6b6e72",
+    spawns: [{ x: 70, y: 1000, w: 240, h: 400 }, { x: W - 310, y: 1000, w: 240, h: 400 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#6b6e72", pattern: "road" },
+      { type: "rect", x: 0, y: 0, w: W, h: 160, color: "#2d6f8f", pattern: "tiles" },
+      { type: "rect", x: 0, y: 160, w: W, h: 30, color: "#c9a227", pattern: "hazard" },
+      { type: "rect", x: 0, y: 1130, w: W, h: 140, color: "#55585c", pattern: "road" },
+    ],
+    walls: [{ x: 0, y: 0, w: W, h: 150, kind: "water" }], rocks: [], slow: [], roofs: [], lights: [],
+  };
+  mirror(m, [
+    // Containerreihen
+    [380, 360, 300, 110, "container"], [380, 600, 300, 110, "container"], [380, 1560, 300, 110, "container"], [380, 1800, 300, 110, "container"],
+    [820, 300, 110, 300, "container"], [820, 1800, 110, 300, "container"],
+    [1080, 520, 300, 110, "container"], [1080, 1770, 300, 110, "container"],
+    [1080, 900, 110, 220, "container"], [1080, 1280, 110, 220, "container"],
+    [W / 2 - 150, 700, 300, 110, "container", true], [W / 2 - 150, 1590, 300, 110, "container", true],
+    [W / 2 - 55, 1000, 110, 110, "crate", true], [W / 2 - 55, 1290, 110, 110, "crate", true],
+    // Paletten & Absperrungen
+    [640, 1150, 160, 40, "lowwall"], [640, 1250, 160, 40, "lowwall"],
+    [180, 2150, 200, 120, "crate"], [1400, 2150, 140, 110, "crate"],
+    // Lagerschuppen unten
+    [700, 2200, 600, 200, "building"],
+  ]);
+  mirrorRocks(m, [
+    [560, 250, 28, "pillar"], [1300, 250, 28, "pillar"],
+    [980, 1000, 22, "barrel"], [980, 1400, 22, "barrel"], [1500, 1200, 22, "barrel"],
+    [250, 900, 9, "post"], [250, 1500, 9, "post"],
+  ]);
+  return m;
+})();
+
+// ---------------- Bahnhof ----------------
+const BAHNHOF = (() => {
+  const W = 3200, H = 2100;
+  const m = {
+    id: "bahnhof", name: "Bahnhof", desc: "Bahnsteige, abgestellte Züge und eine Unterführung – lange Sichtlinien entlang der Gleise.",
+    w: W, h: H, ground: "#7d7a74",
+    spawns: [{ x: 70, y: 880, w: 220, h: 340 }, { x: W - 290, y: 880, w: 220, h: 340 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#8c8880", pattern: "tiles" },
+      { type: "rect", x: 300, y: 300, w: W - 600, h: 180, color: "#5a534a", pattern: "soil" },
+      { type: "rect", x: 300, y: 1620, w: W - 600, h: 180, color: "#5a534a", pattern: "soil" },
+      { type: "rect", x: 300, y: 660, w: W - 600, h: 30, color: "#f0f0ea" },
+      { type: "rect", x: 300, y: 1410, w: W - 600, h: 30, color: "#f0f0ea" },
+    ],
+    walls: [], rocks: [], slow: [], roofs: [], lights: [],
+  };
+  mirror(m, [
+    // Züge auf den Gleisen (mit Lücken zum Durchlaufen)
+    [360, 320, 620, 140, "train"], [1200, 320, 380, 140, "train"],
+    [360, 1640, 620, 140, "train"], [1200, 1640, 380, 140, "train"],
+    // Bahnsteigkanten / Bänke
+    [520, 760, 160, 40, "lowwall"], [940, 760, 160, 40, "lowwall"], [520, 1300, 160, 40, "lowwall"], [940, 1300, 160, 40, "lowwall"],
+    // Kioske und Treppenhäuser
+    [1260, 840, 160, 120, "stall"], [1260, 1140, 160, 120, "stall"],
+    [W / 2 - 160, 920, 320, 260, "concrete", true],
+    [80, 120, 400, 120, "building"], [80, 1860, 400, 120, "building"],
+  ]);
+  mirrorRocks(m, [
+    [740, 980, 30, "column"], [740, 1120, 30, "column"], [1140, 980, 30, "column"], [1140, 1120, 30, "column"],
+    [1460, 760, 9, "post"], [1460, 1340, 9, "post"],
+  ]);
+  return m;
+})();
+
+// ---------------- Tiefgarage ----------------
+const TIEFGARAGE = (() => {
+  const W = 2800, H = 1900;
+  const m = {
+    id: "tiefgarage", name: "Tiefgarage", desc: "Dunkles Parkdeck mit Betonsäulen und geparkten Autos – Deckung überall.",
+    w: W, h: H, ground: "#3d3f43", indoor: true,
+    spawns: [{ x: 60, y: 780, w: 200, h: 340 }, { x: W - 260, y: 780, w: 200, h: 340 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#45474b", pattern: "road" },
+      { type: "rect", x: 0, y: 860, w: W, h: 180, color: "#3a3c40", pattern: "road" },
+      { type: "rect", x: 0, y: 300, w: W, h: 10, color: "#d9d9d0" },
+      { type: "rect", x: 0, y: 1590, w: W, h: 10, color: "#d9d9d0" },
+    ],
+    walls: [], rocks: [], slow: [], roofs: [], lights: [],
+  };
+  mirror(m, [
+    // geparkte Autos (über die kann man springen)
+    [420, 80, 90, 170, "car"], [620, 80, 90, 170, "car"], [1020, 80, 90, 170, "car"],
+    [520, 1650, 90, 170, "car"], [820, 1650, 90, 170, "car"], [1120, 1650, 90, 170, "car"],
+    [700, 560, 170, 90, "car"], [700, 1250, 170, 90, "car"],
+    // Betonwände der Rampen
+    [1000, 440, 300, 60, "concrete"], [1000, 1400, 300, 60, "concrete"],
+    [W / 2 - 60, 640, 120, 620, "concrete", true],
+    [300, 520, 60, 200, "lowwall"], [300, 1180, 60, 200, "lowwall"],
+  ]);
+  mirrorRocks(m, [
+    [460, 420, 26, "column"], [460, 1480, 26, "column"], [900, 420, 26, "column"], [900, 1480, 26, "column"],
+    [1240, 760, 26, "column"], [1240, 1140, 26, "column"], [620, 950, 22, "barrel"],
+  ]);
+  return m;
+})();
+
+// ---------------- Baustelle ----------------
+const BAUSTELLE = (() => {
+  const W = 3000, H = 2200;
+  const m = {
+    id: "baustelle", name: "Baustelle", desc: "Rohbau, Baucontainer, Sandhaufen und Betonteile – viel Deckung auf offenem Gelände.",
+    w: W, h: H, ground: "#8a7354",
+    spawns: [{ x: 60, y: 900, w: 220, h: 400 }, { x: W - 280, y: 900, w: 220, h: 400 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#8a7354", pattern: "soil" },
+      { type: "rect", x: 0, y: 1020, w: W, h: 160, color: "#55585c", pattern: "road" },
+      { type: "rect", x: W / 2 - 400, y: 300, w: 800, h: 520, color: "#9a9a96", pattern: "tiles" },
+      { type: "rect", x: W / 2 - 400, y: 1380, w: 800, h: 520, color: "#9a9a96", pattern: "tiles" },
+    ],
+    walls: [], rocks: [], slow: [], roofs: [], lights: [],
+  };
+  mirror(m, [
+    // Rohbau: Betonwände mit Öffnungen
+    [W / 2 - 400, 300, 300, 40, "concrete"], [W / 2 - 400, 300, 40, 520, "concrete"], [W / 2 - 400, 780, 260, 40, "concrete"],
+    [W / 2 - 400, 1380, 300, 40, "concrete"], [W / 2 - 400, 1380, 40, 520, "concrete"], [W / 2 - 400, 1860, 260, 40, "concrete"],
+    // Baucontainer
+    [300, 200, 280, 110, "container"], [300, 1890, 280, 110, "container"],
+    // Betonteile & Paletten
+    [560, 640, 180, 60, "lowwall"], [560, 1500, 180, 60, "lowwall"], [820, 950, 60, 60, "blocklow"], [820, 1190, 60, 60, "blocklow"],
+    [980, 520, 120, 120, "crate"], [980, 1560, 120, 120, "crate"],
+    [200, 640, 90, 90, "crate"], [200, 1470, 90, 90, "crate"],
+    [1200, 1060, 160, 80, "car"],
+  ]);
+  mirrorRocks(m, [
+    [W / 2, H / 2 - 260, 60, "rock", true], [W / 2, H / 2 + 260, 60, "rock", true],
+    [700, 360, 50, "rock"], [700, 1840, 50, "rock"],
+    [1180, 860, 22, "barrel"], [1180, 1340, 22, "barrel"], [430, 1100, 9, "post"],
+  ]);
+  return m;
+})();
+
+export const MAPS = { kleinstadt: KLEINSTADT, hochhaus: HOCHHAUS, duell: DUELL, kreuz: KREUZ, hafen: HAFEN, bahnhof: BAHNHOF, tiefgarage: TIEFGARAGE, baustelle: BAUSTELLE, lagerhalle: LAGERHALLE, insel: INSEL, arena: ARENA };
+export const MAP_LIST = Object.values(MAPS);
 export const DEFAULT_MAP = "kleinstadt";
 // Begehbare niedrige Hindernisse, über die man springen kann
-export const JUMPABLE = new Set(["lowwall", "car", "fence", "desk", "sofa"]);
+export const JUMPABLE = new Set(["lowwall", "car", "fence", "desk", "sofa", "blocklow"]);

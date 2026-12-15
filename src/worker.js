@@ -155,7 +155,8 @@ export class Lobby {
     if (!ownsItem(owned, "camo:" + camo)) camo = "standard";
     if (id && url.searchParams.get("mm") === "1" && this.members.size === 0) {
       this.matchmade = true;
-      this.mapId = ["arena", "lagerhalle", "insel", "kleinstadt", "hochhaus"][Math.floor(Math.random() * 5)];
+      const duelMaps = ["duell", "kreuz", "arena", "lagerhalle", "tiefgarage", "duell"];
+      this.mapId = duelMaps[Math.floor(Math.random() * duelMaps.length)];
     }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
