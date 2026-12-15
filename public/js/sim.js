@@ -1,5 +1,5 @@
 // Gemeinsame Spiel-Simulation (läuft auf dem Server autoritativ und im Client für Training/Vorhersage)
-import { MAPS, DEFAULT_MAP } from "./maps.js";
+import { MAPS, DEFAULT_MAP, JUMPABLE } from "./maps.js";
 
 export const C = {
   TICK: 1 / 30,
@@ -8,10 +8,15 @@ export const C = {
   HP: 100,
   BULLET_SPEED: 1500,
   RESPAWN: 3,
-  SPAWN_SHIELD: 1.5,
-  CAPTURE_TIME: 50, // Sekunden auf der Platte bis zum Sieg
-  REGEN_DELAY: 4,
-  REGEN: 12, // HP pro Sekunde nach REGEN_DELAY ohne Schaden
+  SPAWN_SHIELD: 0,
+  ROUNDS_TO_WIN: 2, // Best of 3
+  ROUND_TIME: 150, // Sekunden pro Runde
+  PRE_ROUND: 3,
+  POST_ROUND: 4,
+  GRAVITY: 2300,
+  JUMP_V: 640,
+  REGEN_DELAY: 999,
+  REGEN: 0, // keine Heilung innerhalb einer Runde (nur Medikit)
 };
 
 // Waffen. dmg = Schaden pro Kugel, cd = Zeit zwischen Schüssen, spread = Streuung (rad) aus der Hüfte,
@@ -25,6 +30,10 @@ export const WEAPONS = {
     spread: 0.12, ads: 0.08, bloom: 0, moveSpread: 0.02, falloff: [150, 380, 0.35], speedMul: 0.97, pellets: 8, zoom: 1.15 },
   sniper: { name: "Scharfschützengewehr", short: "SR", slot: 0, auto: false, dmg: 100, cd: 1.35, mag: 5, reload: 2.8, speed: 3600, life: 1.0,
     spread: 0.11, ads: 0.0, bloom: 0.05, moveSpread: 0.08, falloff: [9999, 9999, 1], speedMul: 0.9, pellets: 1, zoom: 4 },
+  lmg: { name: "Maschinengewehr", short: "MG", slot: 0, auto: true, dmg: 20, cd: 0.085, mag: 75, reload: 4.0, speed: 1600, life: 0.8,
+    spread: 0.06, ads: 0.02, bloom: 0.006, moveSpread: 0.05, falloff: [600, 1200, 0.7], speedMul: 0.85, pellets: 1, zoom: 1.3 },
+  dmr: { name: "Präzisionsgewehr", short: "DMR", slot: 0, auto: false, dmg: 48, cd: 0.32, mag: 10, reload: 2.4, speed: 2600, life: 0.9,
+    spread: 0.06, ads: 0.003, bloom: 0.03, moveSpread: 0.05, falloff: [900, 1600, 0.8], speedMul: 0.93, pellets: 1, zoom: 2.2 },
   pistol: { name: "Pistole", short: "P", slot: 1, auto: false, dmg: 28, cd: 0.18, mag: 12, reload: 1.4, speed: 1400, life: 0.6,
     spread: 0.03, ads: 0.01, bloom: 0.015, moveSpread: 0.02, falloff: [350, 800, 0.6], speedMul: 1.0, pellets: 1, zoom: 1.2 },
   revolver: { name: "Revolver", short: "RV", slot: 1, auto: false, dmg: 48, cd: 0.5, mag: 6, reload: 2.2, speed: 1800, life: 0.7,
@@ -36,7 +45,7 @@ export const WEAPONS = {
 };
 export const SLOT_NAMES = ["Hauptwaffe", "Zweitwaffe", "Nahkampf", "Extra"];
 export const WEAPON_IDS = Object.keys(WEAPONS);
-export const PRIMARIES = ["ar", "smg", "shotgun", "sniper"];
+export const PRIMARIES = ["ar", "smg", "shotgun", "sniper", "lmg", "dmr"];
 export const SLOT_CHOICES = [PRIMARIES, ["pistol", "revolver"], ["knife", "axe"], ["grenade", "medkit"]];
 export function cleanLoadout(lo, bot) {
   const pick = (i) => SLOT_CHOICES[i][(Math.random() * SLOT_CHOICES[i].length) | 0];
@@ -70,8 +79,12 @@ export function createGame(mapId, roster) {
     bullets: [],
     grenades: [],
     nextBullet: 1,
-    progress: [0, 0],
-    holder: -1, // -1 frei, 0/1 Team hält, 2 umkämpft
+    phase: "pre", // pre (Countdown) | live | post (Rundenende)
+    phaseT: C.PRE_ROUND,
+    round: 1,
+    roundTime: C.ROUND_TIME,
+    score: [0, 0],
+    roundWinner: -1,
     winner: -1,
     over: false,
     events: [],
@@ -80,17 +93,20 @@ export function createGame(mapId, roster) {
   return g;
 }
 
-export function addPlayer(g, { id, name, team, bot = false, skill = 0.6, loadout }) {
+export function addPlayer(g, { id, name, team, bot = false, skill = 0.6, loadout, skin, camo }) {
   const p = {
     id, name, team, bot, skill,
     x: 0, y: 0, a: team === 0 ? 0 : Math.PI,
     hp: C.HP, alive: true, respawn: 0, shield: 0,
     weapons: cleanLoadout(loadout, bot), slot: 0, ammo: {}, reload: 0, cd: 0, switchT: 0, bloom: 0, prevS: false, ads: false,
-    lastHit: -99, kills: 0, deaths: 0, plateTime: 0,
-    input: { mx: 0, my: 0, a: 0, s: false, r: false, w: 0, z: false },
+    lastHit: -99, kills: 0, deaths: 0, dmgDone: 0,
+    z: 0, vz: 0, prevJ: false,
+    input: { mx: 0, my: 0, a: 0, s: false, r: false, w: 0, z: false, j: false },
     ai: { t: 0, tx: 0, ty: 0, strafe: 1 },
   };
   spawn(g, p);
+  // wer mitten in einer Runde dazukommt, wartet auf die nächste Runde
+  if (g.phase !== "pre") p.alive = false;
   g.players.set(id, p);
   return p;
 }
@@ -106,8 +122,10 @@ function spawn(g, p) {
     p.y = rand(s.y + C.RADIUS, s.y + s.h - C.RADIUS);
     if (!collides(g.map, p.x, p.y, C.RADIUS)) break;
   }
-  p.a = Math.atan2(g.map.plate.y - p.y, g.map.plate.x - p.x);
+  p.a = Math.atan2(g.map.h / 2 - p.y, g.map.w / 2 - p.x);
+  p.input.a = p.a;
   p.hp = C.HP;
+  p.z = 0; p.vz = 0;
   p.alive = true;
   p.shield = C.SPAWN_SHIELD;
   for (const w of p.weapons) p.ammo[w] = WEAPONS[w].mag || WEAPONS[w].count || 0;
@@ -137,6 +155,7 @@ export function collides(map, x, y, r) {
 function pushOut(map, p, r) {
   for (let iter = 0; iter < 3; iter++) {
     for (const w of map.walls) {
+      if ((p.z || 0) > 45 && JUMPABLE.has(w.kind)) continue; // drüberspringen
       const cx = Math.max(w.x, Math.min(p.x, w.x + w.w));
       const cy = Math.max(w.y, Math.min(p.y, w.y + w.h));
       let dx = p.x - cx, dy = p.y - cy;
@@ -177,6 +196,17 @@ export function speedFactor(map, x, y) {
 }
 
 // Bewegt einen Spieler (auch für Client-Vorhersage benutzt)
+// Springen (für Server und Client-Vorhersage)
+export function jumpStep(p, jump, dt) {
+  if (jump && !p.prevJ && (p.z || 0) <= 0) p.vz = C.JUMP_V;
+  p.prevJ = jump;
+  if ((p.z || 0) > 0 || p.vz > 0) {
+    p.vz -= C.GRAVITY * dt;
+    p.z = (p.z || 0) + p.vz * dt;
+    if (p.z <= 0) { p.z = 0; p.vz = 0; }
+  }
+}
+
 export function movePlayer(map, p, mx, my, dt, mul = 1) {
   const len = Math.hypot(mx, my);
   if (len > 1) { mx /= len; my /= len; }
@@ -216,22 +246,37 @@ function segCircle(x1, y1, x2, y2, cx, cy, r) {
 }
 
 // ---------- Bots ----------
-// Wegfindung: Flussfeld (Breitensuche) von der Platte aus, einmal pro Karte berechnet
+// Wegfindung: Flussfeld (Breitensuche) vom Ziel aus, pro Zielzelle zwischengespeichert
 const FLOW_CELL = 30;
+const freeCache = new Map();
 const flowCache = new Map();
-function flowField(map) {
-  let f = flowCache.get(map.id);
+function freeGrid(map) {
+  let f = freeCache.get(map.id);
   if (f) return f;
   const cols = Math.ceil(map.w / FLOW_CELL), rows = Math.ceil(map.h / FLOW_CELL);
-  const dist = new Int32Array(cols * rows).fill(-1);
   const free = new Uint8Array(cols * rows);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++)
+    free[y * cols + x] = collides(map, (x + 0.5) * FLOW_CELL, (y + 0.5) * FLOW_CELL, C.RADIUS + 3) ? 0 : 1;
+  f = { cols, rows, free };
+  freeCache.set(map.id, f);
+  return f;
+}
+function flowField(map, tx, ty) {
+  const { cols, rows, free } = freeGrid(map);
+  const cx = Math.max(0, Math.min(cols - 1, Math.floor(tx / FLOW_CELL)));
+  const cy = Math.max(0, Math.min(rows - 1, Math.floor(ty / FLOW_CELL)));
+  const key = map.id + ":" + cx + ":" + cy;
+  let f = flowCache.get(key);
+  if (f) return f;
+  const dist = new Int32Array(cols * rows).fill(-1);
   const q = [];
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const cx = (x + 0.5) * FLOW_CELL, cy = (y + 0.5) * FLOW_CELL;
-    const i = y * cols + x;
-    free[i] = collides(map, cx, cy, C.RADIUS + 3) ? 0 : 1;
-    if (free[i] && Math.hypot(cx - map.plate.x, cy - map.plate.y) < map.plate.r * 0.6) { dist[i] = 0; q.push(i); }
-  }
+  for (let r = 0; r <= 3 && !q.length; r++)
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
+      const i = y * cols + x;
+      if (free[i] && dist[i] < 0) { dist[i] = 0; q.push(i); }
+    }
   for (let h = 0; h < q.length; h++) {
     const i = q[h], x = i % cols, y = (i / cols) | 0;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -246,11 +291,12 @@ function flowField(map) {
     }
   }
   f = { cols, rows, dist };
-  flowCache.set(map.id, f);
+  if (flowCache.size > 300) flowCache.delete(flowCache.keys().next().value);
+  flowCache.set(key, f);
   return f;
 }
-function flowDir(map, x, y) {
-  const f = flowField(map);
+function flowDir(map, x, y, tx, ty) {
+  const f = flowField(map, tx, ty);
   const cx = Math.floor(x / FLOW_CELL), cy = Math.floor(y / FLOW_CELL);
   let best = null, bd = 1e9;
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -261,7 +307,7 @@ function flowDir(map, x, y) {
     const score = d + (dx || dy ? 0 : 0.5);
     if (score < bd) { bd = score; best = [(nx + 0.5) * FLOW_CELL, (ny + 0.5) * FLOW_CELL]; }
   }
-  if (!best) return [map.plate.x - x, map.plate.y - y];
+  if (!best) return [tx - x, ty - y];
   return [best[0] - x, best[1] - y];
 }
 
@@ -269,29 +315,26 @@ function botThink(g, p, dt) {
   const ai = p.ai;
   const map = g.map;
   ai.t -= dt;
-  // nächster sichtbarer Gegner
-  let target = null, best = 1e9;
+  // nächster sichtbarer Gegner + nächster Gegner überhaupt (zum Hinlaufen)
+  let target = null, best = 1e9, hunt = null, huntD = 1e9;
+  const range = WEAPONS[p.weapons[0]].short === "SR" ? 1400 : 900;
   for (const o of g.players.values()) {
     if (o.team === p.team || !o.alive) continue;
     const d = Math.hypot(o.x - p.x, o.y - p.y);
-    if (d < 750 && d < best && lineOfSight(map, p.x, p.y, o.x, o.y)) { best = d; target = o; }
+    if (d < huntD) { huntD = d; hunt = o; }
+    if (d < range && d < best && lineOfSight(map, p.x, p.y, o.x, o.y)) { best = d; target = o; }
   }
   if (ai.t <= 0) {
     ai.t = rand(0.6, 1.6);
     ai.strafe = Math.random() < 0.5 ? -1 : 1;
-    const pl = map.plate;
-    const ang = Math.random() * Math.PI * 2;
-    const rr = Math.random() * pl.r * 0.7;
-    ai.tx = pl.x + Math.cos(ang) * rr;
-    ai.ty = pl.y + Math.sin(ang) * rr;
   }
-  let mx, my;
-  const farFromPlate = Math.hypot(map.plate.x - p.x, map.plate.y - p.y) > map.plate.r * 0.8;
-  if (farFromPlate) [mx, my] = flowDir(map, p.x, p.y);
-  else { mx = ai.tx - p.x; my = ai.ty - p.y; }
-  const dl = Math.hypot(mx, my) || 1;
-  mx /= dl; my /= dl;
-  if (!farFromPlate && dl < 20) { mx = 0; my = 0; }
+  let mx = 0, my = 0;
+  if (hunt && (!target || best > 380)) {
+    [mx, my] = flowDir(map, p.x, p.y, hunt.x, hunt.y);
+    const dl = Math.hypot(mx, my) || 1;
+    mx /= dl; my /= dl;
+  }
+  p.input.j = !!target && Math.random() < 0.02;
   if (target) {
     // seitwärts ausweichen beim Schießen
     const ta = Math.atan2(target.y - p.y, target.x - p.x);
@@ -324,8 +367,8 @@ function botThink(g, p, dt) {
     p.input.w = 0;
     if (p.weapons[3] === "medkit" && p.ammo.medkit > 0 && p.hp < 45) { p.input.w = 3; p.input.s = !p.prevS; }
   }
-  // stecken geblieben? neues Ziel
-  if (ai.lx !== undefined && Math.hypot(p.x - ai.lx, p.y - ai.ly) < 0.5 && (mx || my)) ai.t = 0;
+  // stecken geblieben? springen
+  if (ai.lx !== undefined && Math.hypot(p.x - ai.lx, p.y - ai.ly) < 0.5 && (mx || my)) p.input.j = true;
   ai.lx = p.x; ai.ly = p.y;
   p.input.mx = mx; p.input.my = my;
   p.input.r = (p.ammo[p.weapons[p.slot]] || 0) === 0;
@@ -342,6 +385,7 @@ export function setInput(g, id, inp) {
   p.input.r = !!inp.r;
   p.input.z = !!inp.z;
   p.input.w = inp.w === 1 || inp.w === 2 || inp.w === 3 ? inp.w : 0;
+  p.input.j = !!inp.j;
   if (Number.isFinite(inp.seq)) p.seq = inp.seq;
 }
 function clampNum(v, a, b) {
@@ -354,12 +398,14 @@ function damage(g, victim, attackerId, dmg, x, y, wid) {
   if (victim.shield > 0) return;
   victim.hp -= dmg;
   victim.lastHit = g.time;
+  const att = g.players.get(attackerId);
+  if (att && att !== victim) att.dmgDone += dmg;
   g.events.push({ k: "hit", id: victim.id, by: attackerId, x: Math.round(x), y: Math.round(y), d: Math.round(dmg) });
   if (victim.hp <= 0) {
     victim.alive = false;
     victim.hp = 0;
     victim.deaths++;
-    victim.respawn = C.RESPAWN;
+    victim.respawn = 0;
     const killer = g.players.get(attackerId);
     if (killer && killer !== victim) killer.kills++;
     g.events.push({ k: "kill", a: attackerId, b: victim.id, x: Math.round(victim.x), y: Math.round(victim.y), w: wid || (killer ? killer.weapons[killer.slot] : "") });
@@ -414,18 +460,69 @@ function fire(g, p, wid) {
   }
 }
 
+function teamAlive(g) {
+  const a = [0, 0], n = [0, 0], hp = [0, 0];
+  for (const p of g.players.values()) {
+    n[p.team]++;
+    if (p.alive) { a[p.team]++; hp[p.team] += p.hp; }
+  }
+  return { a, n, hp };
+}
+
+function endRound(g, winner) {
+  g.phase = "post";
+  g.phaseT = C.POST_ROUND;
+  g.roundWinner = winner;
+  if (winner >= 0) g.score[winner]++;
+  g.events.push({ k: "round", winner, score: g.score.slice(), round: g.round });
+}
+
+function nextRound(g) {
+  if (g.score[0] >= C.ROUNDS_TO_WIN || g.score[1] >= C.ROUNDS_TO_WIN) {
+    g.over = true;
+    g.winner = g.score[0] >= C.ROUNDS_TO_WIN ? 0 : 1;
+    g.events.push({ k: "win", team: g.winner });
+    return;
+  }
+  g.round++;
+  g.phase = "pre";
+  g.phaseT = C.PRE_ROUND;
+  g.roundTime = C.ROUND_TIME;
+  g.roundWinner = -1;
+  g.bullets = [];
+  g.grenades = [];
+  for (const p of g.players.values()) spawn(g, p);
+  g.events.push({ k: "newround", round: g.round });
+}
+
+// Für den Server: Match beenden, wenn ein Team leer ist
+export function forfeit(g, winner) {
+  g.over = true;
+  g.winner = winner;
+}
+
 export function step(g, dt) {
   if (g.over) return;
   g.time += dt;
   const map = g.map;
+  if (g.phase === "pre") {
+    g.phaseT -= dt;
+    if (g.phaseT <= 0) { g.phase = "live"; g.events.push({ k: "go" }); }
+  } else if (g.phase === "post") {
+    g.phaseT -= dt;
+    if (g.phaseT <= 0) { nextRound(g); if (g.over) return; }
+  } else {
+    g.roundTime -= dt;
+  }
+  const frozen = g.phase === "pre";
   for (const p of g.players.values()) {
-    if (!p.alive) {
-      p.respawn -= dt;
-      if (p.respawn <= 0) spawn(g, p);
+    if (!p.alive) continue;
+    if (p.bot && !frozen) botThink(g, p, dt);
+    const inp = p.input;
+    if (frozen) {
+      p.a = inp.a;
       continue;
     }
-    if (p.bot) botThink(g, p, dt);
-    const inp = p.input;
     // Waffenwechsel
     if (inp.w !== p.slot) {
       p.slot = inp.w;
@@ -436,6 +533,7 @@ export function step(g, dt) {
     const wid = p.weapons[p.slot];
     const w = WEAPONS[wid];
     p.ads = !!inp.z && !w.melee && !w.util && p.switchT <= 0 && p.reload <= 0;
+    jumpStep(p, inp.j, dt);
     movePlayer(map, p, inp.mx, inp.my, dt, moveMul(p));
     p.a = inp.a;
     p.shield = Math.max(0, p.shield - dt);
@@ -512,25 +610,20 @@ export function step(g, dt) {
   }
   g.grenades = gl;
 
-  // Platte in der Mitte
-  const pl = map.plate;
-  const on = [0, 0];
-  for (const p of g.players.values()) {
-    if (!p.alive) continue;
-    if (Math.hypot(p.x - pl.x, p.y - pl.y) < pl.r) { on[p.team]++; p.onPlate = true; } else p.onPlate = false;
-  }
-  if (on[0] && on[1]) g.holder = 2;
-  else if (on[0] || on[1]) {
-    const t = on[0] ? 0 : 1;
-    g.holder = t;
-    g.progress[t] = Math.min(C.CAPTURE_TIME, g.progress[t] + dt);
-    for (const p of g.players.values()) if (p.onPlate && p.team === t) p.plateTime += dt;
-    if (g.progress[t] >= C.CAPTURE_TIME) {
-      g.over = true;
-      g.winner = t;
-      g.events.push({ k: "win", team: t });
+  // Rundenende prüfen
+  if (g.phase === "live") {
+    const { a, n, hp } = teamAlive(g);
+    if (n[0] && n[1]) {
+      if (!a[0] && !a[1]) endRound(g, -1);
+      else if (!a[0]) endRound(g, 1);
+      else if (!a[1]) endRound(g, 0);
+      else if (g.roundTime <= 0) {
+        // Zeit abgelaufen: mehr Überlebende, dann mehr Leben
+        const w = a[0] !== a[1] ? (a[0] > a[1] ? 0 : 1) : hp[0] !== hp[1] ? (hp[0] > hp[1] ? 0 : 1) : -1;
+        endRound(g, w);
+      }
     }
-  } else g.holder = -1;
+  }
 }
 
 export function snapshot(g) {
@@ -538,13 +631,16 @@ export function snapshot(g) {
   return {
     t: "snap",
     time: Math.round(g.time * 10) / 10,
-    pr: [Math.round(g.progress[0] * 10) / 10, Math.round(g.progress[1] * 10) / 10],
-    h: g.holder,
+    ph: g.phase,
+    pt: Math.ceil(g.phaseT),
+    rd: g.round,
+    sc: g.score,
+    rt: Math.max(0, Math.ceil(g.roundTime)),
     p: [...g.players.values()].map((p) => [
       p.id, r(p.x), r(p.y), Math.round(p.a * 100) / 100, Math.ceil(p.hp), p.alive ? 1 : 0,
       p.team, p.ammo[p.weapons[p.slot]] || 0, p.reload > 0 ? 1 : 0, p.shield > 0 ? 1 : 0, p.kills, p.deaths,
       p.alive ? 0 : Math.ceil(p.respawn), p.seq || 0, WEAPON_IDS.indexOf(p.weapons[p.slot]), p.ads ? 1 : 0,
-      WEAPON_IDS.indexOf(p.weapons[0]), p.switchT > 0 ? 1 : 0, p.slot, p.ammo[p.weapons[3]] || 0,
+      WEAPON_IDS.indexOf(p.weapons[0]), p.switchT > 0 ? 1 : 0, p.slot, p.ammo[p.weapons[3]] || 0, Math.round(p.z || 0),
     ]),
     b: g.bullets.map((b) => [b.id, r(b.x), r(b.y), r(b.vx), r(b.vy), b.team, WEAPON_IDS.indexOf(b.w)]),
     gr: g.grenades.map((q) => [q.id, r(q.x), r(q.y), Math.round(q.t * 10) / 10]),
@@ -555,6 +651,6 @@ export function snapshot(g) {
 export function results(g) {
   return [...g.players.values()].map((p) => ({
     id: p.id, name: p.name, team: p.team, bot: p.bot,
-    kills: p.kills, deaths: p.deaths, plateTime: Math.round(p.plateTime),
+    kills: p.kills, deaths: p.deaths, dmg: Math.round(p.dmgDone),
   }));
 }

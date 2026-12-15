@@ -108,6 +108,40 @@ export function buildWeapon(id, camo = "standard") {
       sightY = 6.2; muzzle.set(0, 0.6, -60);
       break;
     }
+    case "lmg": {
+      box(g, 5, 6.5, 26, m.steel, 0, 0, -2); // Gehäuse
+      box(g, 5.4, 2, 14, m.dark, 0, 3.8, -4); // Deckel
+      cyl(g, 1.3, 1.3, 26, m.steel, 0, 0.6, -28); // schwerer Lauf
+      box(g, 3.5, 3.5, 4, m.dark, 0, 0.6, -42);
+      box(g, 1.2, 4, 1.2, m.dark, 0, 2.8, -36); // Tragegriff
+      box(g, 1.2, 1.2, 10, m.dark, 0, 5, -33);
+      box(g, 9, 9, 9, m.olive, -1, -6, -4); // Munitionskasten
+      box(g, 1.5, 3, 4, m.brass, 2.5, 0, -9); // Gurt
+      box(g, 3, 7, 3.4, m.poly, 0, -5.5, 5, -0.28);
+      box(g, 4, 4, 13, m.poly, 0, -0.5, 16);
+      box(g, 4.2, 7, 3, m.poly, 0, -1.6, 23);
+      cyl(g, 0.5, 0.5, 10, m.dark, 1.6, -5, -32, 6, "y"); // Zweibein
+      cyl(g, 0.5, 0.5, 10, m.dark, -1.6, -5, -32, 6, "y");
+      box(g, 0.8, 2.2, 1, m.dark, 0, 6, 2);
+      sightY = 6.2; muzzle.set(0, 0.6, -44);
+      break;
+    }
+    case "dmr": {
+      box(g, 4, 5, 22, m.steel, 0, 0, -2);
+      box(g, 4.4, 4.4, 18, m.tan, 0, 0.2, -20); // Handschutz
+      cyl(g, 0.9, 0.9, 20, m.steel, 0, 0.6, -36);
+      box(g, 2, 2, 4, m.dark, 0, 0.6, -47);
+      box(g, 3.2, 7, 4.2, m.dark, 0, -5.4, -6, 0.1); // gerades 10er-Magazin
+      box(g, 3, 7, 3.4, m.tan, 0, -5, 5, -0.28);
+      box(g, 3.8, 4.4, 14, m.tan, 0, -0.6, 15);
+      box(g, 4, 7, 3, m.tan, 0, -1.6, 22);
+      cyl(g, 1.8, 1.8, 14, m.dark, 0, 5.4, -3); // Zielfernrohr (kurz)
+      cyl(g, 2.4, 1.8, 3.5, m.dark, 0, 5.4, -11);
+      cyl(g, 2.2, 2.2, 0.3, m.glass, 0, 5.4, -12.8);
+      box(g, 1.4, 2.6, 2, m.dark, 0, 3.2, -6); box(g, 1.4, 2.6, 2, m.dark, 0, 3.2, 1);
+      sightY = 5.4; muzzle.set(0, 0.6, -49);
+      break;
+    }
     case "pistol": {
       box(g, 3, 3.6, 16, m.steel, 0, 1.6, -5); // Schlitten
       for (let i = 0; i < 5; i++) box(g, 3.1, 2.6, 0.4, m.dark, 0, 1.8, 0.5 + i * 0.8);

@@ -15,7 +15,8 @@
 <section id="menu" class="screen">
   <div class="hero">
     <h1>CHAOS <span>WARS</span></h1>
-    <p class="tag">Team gegen Team. Haltet die Platte in der Mitte <b>50 Sekunden</b> – dann habt ihr gewonnen.</p>
+    <p class="tag">Duelle im Ego-Shooter: Team gegen Team, <b>Best of 3</b>. Wer zuerst 2 Runden gewinnt, gewinnt das Match.</p>
+    <div class="coins-big">🪙 <span id="coinsMenu">0</span></div>
   </div>
   <div class="card menu-card">
     <label class="field">Dein Name
@@ -29,7 +30,7 @@
       </div>
       <button id="btnQuick" class="btn accent">⚔️ 1 gegen 1 – Schnellsuche</button>
       <button id="btnTraining" class="btn">🤖 Gegen Bots spielen</button>
-      <button id="btnLoadout" class="btn">🎒 Waffen &amp; Inventar <small id="loadoutSummary" class="muted"></small></button>
+      <button id="btnLoadout" class="btn">🛒 Shop &amp; Inventar <small id="loadoutSummary" class="muted"></small></button>
       <button id="btnBoard" class="btn ghost">🏆 Rangliste</button>
       <button id="btnHelp" class="btn ghost">❓ Steuerung</button>
     </div>
@@ -40,8 +41,8 @@
 <!-- ============ Loadout ============ -->
 <section id="loadout" class="screen hidden">
   <div class="card wide">
-    <h2>🎒 Waffen &amp; Inventar</h2>
-    <p class="muted small">Du hast 4 Inventar-Plätze. Wähle für jeden Platz deine Ausrüstung. Taste 1–4 bzw. Mausrad oder die Inventarleiste wechselt im Spiel.</p>
+    <div class="lobby-head"><h2>🛒 Shop &amp; Inventar</h2><div class="coins-big">🪙 <span id="coinsShop">0</span></div></div>
+    <p class="muted small">Münzen gibt es für Kills, gewonnene Runden und Matches. Gesperrte Sachen (🔒) kannst du hier kaufen. Du hast 4 Inventar-Plätze. Wähle für jeden Platz deine Ausrüstung. Taste 1–4 bzw. Mausrad oder die Inventarleiste wechselt im Spiel.</p>
     <div id="loadoutSlots"></div>
     <div class="row end"><button class="btn primary" id="btnLoadoutDone">Fertig</button></div>
   </div>
@@ -154,11 +155,12 @@
   <div class="card wide">
     <h2>Steuerung & Regeln</h2>
     <ul class="help">
-      <li><b>Ziel:</b> Stellt euch mit eurem Team auf die <b>Platte in der Mitte</b>. Steht nur euer Team darauf, läuft eure Uhr. Bei <b>50 Sekunden</b> gewinnt ihr. Stehen beide Teams drauf, ist sie umkämpft und keine Uhr läuft.</li>
-      <li><b>PC:</b> Ins Bild klicken (Maus wird gefangen), WASD laufen, Maus umschauen, Linksklick schießen, Rechtsklick zielen (Visier/Zielfernrohr), R nachladen, 1–4 / Mausrad Inventar, G Granate/Extra, Tab Punktestand, Esc Maus freigeben.</li>
-      <li><b>Handy/Tablet:</b> linker Stick laufen, rechte Bildschirmhälfte wischen zum Umschauen, 🔥 schießen, 🎯 zielen, R nachladen, Inventarleiste unten antippen.</li>
+      <li><b>Ziel:</b> Duelle im Modus <b>Best of 3</b>. Jede Runde hast du ein Leben – das Team, das alle Gegner ausschaltet, gewinnt die Runde. Wer zuerst <b>2 Runden</b> gewinnt, gewinnt das Match. Läuft die Zeit ab, gewinnt das Team mit mehr Überlebenden.</li>
+      <li><b>Münzen:</b> Kills, Rundensiege und Matchsiege bringen Münzen (online mehr als gegen Bots). Damit kaufst du im Shop neue Waffen, Skins und Tarnungen.</li>
+      <li><b>PC:</b> Ins Bild klicken (Maus wird gefangen), WASD laufen, Maus umschauen, Linksklick schießen, Rechtsklick zielen (Visier/Zielfernrohr), Leertaste springen, R nachladen, 1–4 / Mausrad Inventar, G Granate/Extra, Tab Punktestand, Esc Maus freigeben.</li>
+      <li><b>Handy/Tablet:</b> linker Stick laufen, rechte Bildschirmhälfte wischen zum Umschauen, 🔥 schießen, ⤒ springen, 🎯 zielen, R nachladen, Inventarleiste antippen.</li>
       <li><b>Waffen:</b> Sturmgewehr (vielseitig), Maschinenpistole (schnell, kurze Distanz), Schrotflinte (sehr nah tödlich), Scharfschützengewehr (ein Treffer, mit Zielfernrohr). Beim Laufen streuen Waffen stärker, auf Distanz sinkt der Schaden, Dauerfeuer erhöht den Rückstoß.</li>
-      <li>Die Teams spawnen immer auf gegenüberliegenden Seiten. Nach dem Tod respawnst du nach 3 Sekunden.</li>
+      <li>Die Teams spawnen immer auf gegenüberliegenden Seiten. Über niedrige Mauern, Zäune, Tische und Autos kannst du springen.</li>
       <li>Büsche und Wasser machen dich langsamer. Wände, Bäume und Kisten halten Kugeln auf.</li>
       <li>Lobby: Wer die Gruppe erstellt (Host) bestimmt die Teams, die Karte, kann Bots hinzufügen oder Teams zufällig mischen.</li>
     </ul>
@@ -169,10 +171,11 @@
 <!-- ============ HUD im Spiel ============ -->
 <div id="hud" class="hidden">
   <div class="hud-top">
-    <div class="cap cap0"><span class="lbl">ROT</span><div class="bar"><i id="bar0"></i></div><span id="sec0" class="sec">0</span></div>
-    <div id="plateStatus" class="plate-status">Platte frei</div>
-    <div class="cap cap1"><span id="sec1" class="sec">0</span><div class="bar"><i id="bar1"></i></div><span class="lbl">BLAU</span></div>
+    <div class="pips" id="pips0"></div>
+    <div class="score"><span class="s0" id="score0">0</span><div class="mid"><b id="roundLbl">Runde 1</b><small id="roundTime">2:30</small></div><span class="s1" id="score1">0</span></div>
+    <div class="pips" id="pips1"></div>
   </div>
+  <div id="banner" class="banner hidden"></div>
   <div id="killfeed"></div>
   <div id="respawn" class="respawn hidden"></div>
   <div id="scope" class="scope hidden"></div>
@@ -196,6 +199,7 @@
     <div id="stickL" class="stick"><div class="knob"></div></div>
     <button id="btnFire" class="tbtn fire">🔥</button>
     <button id="btnFire2" class="tbtn fire2">🔥</button>
+    <button id="btnJump" class="tbtn jump">⤒</button>
     <button id="btnAds" class="tbtn ads">🎯</button>
     <button id="btnReload" class="tbtn reload">R</button>
   </div>
@@ -206,9 +210,9 @@
   <div class="card wide">
     <h2 id="endTitle"></h2>
     <p id="endSub" class="muted"></p>
-    <table class="tbl"><thead><tr><th>Spieler</th><th>Team</th><th>Kills</th><th>Tode</th><th>Platte</th><th>Punkte</th></tr></thead><tbody id="endBody"></tbody></table>
+    <table class="tbl"><thead><tr><th>Spieler</th><th>Team</th><th>Kills</th><th>Tode</th><th>Schaden</th><th>Punkte</th></tr></thead><tbody id="endBody"></tbody></table>
     <div class="row end">
-      <span id="endNote" class="muted small"></span>
+      <span id="endCoins" class="coins-big"></span><span id="endNote" class="muted small"></span>
       <button id="btnEndOk" class="btn primary">Weiter</button>
     </div>
   </div>

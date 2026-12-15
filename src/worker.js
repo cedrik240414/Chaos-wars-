@@ -118,7 +118,7 @@ export class Lobby {
     const camo = cleanCamo(url.searchParams.get("cm"), false);
     if (url.searchParams.get("mm") === "1" && this.members.size === 0) {
       this.matchmade = true;
-      this.mapId = Math.random() < 0.5 ? "innenhof" : "arena";
+      this.mapId = ["arena", "lagerhalle", "insel", "kleinstadt", "hochhaus"][Math.floor(Math.random() * 5)];
     }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -366,9 +366,9 @@ export class Lobby {
     if (!g) return;
     step(g, TICK_MS / 1000);
     // Spiel nach 15 Minuten notfalls beenden: Team mit mehr Fortschritt gewinnt
-    if (!g.over && g.time > 900) {
+    if (!g.over && g.time > 1200) {
       g.over = true;
-      g.winner = g.progress[0] >= g.progress[1] ? 0 : 1;
+      g.winner = g.score[0] >= g.score[1] ? 0 : 1;
     }
     this.broadcast(snapshot(g));
     if (g.over) this.endGame();
@@ -392,7 +392,7 @@ export class Lobby {
         ratings = null;
       }
     }
-    this.broadcast({ t: "end", winner: g.winner, results: res, ratings, progress: g.progress, ranked: this.ranked });
+    this.broadcast({ t: "end", winner: g.winner, results: res, ratings, score: g.score, ranked: this.ranked });
     this.broadcastLobby();
     // nach 10 Sekunden zurück in die Lobby
     this.timer = setTimeout(() => this.stopGame(), 10000);

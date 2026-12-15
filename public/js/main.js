@@ -1,13 +1,14 @@
 // Chaos Wars – Client: Menüs, Lobby, Netzwerk, Steuerung, Darstellung
 import {
   C, TEAM_NAMES, TEAM_COLORS, WEAPONS, WEAPON_IDS, SLOT_CHOICES, SLOT_NAMES, cleanLoadout,
-  getMap, movePlayer, createGame, setInput, step, snapshot, results,
+  getMap, movePlayer, jumpStep, createGame, setInput, step, snapshot, results,
 } from "./sim.js";
 import { MAP_LIST, DEFAULT_MAP } from "./maps.js";
 import { buildMapLayer, drawMapPreview } from "./render.js";
 import { World } from "./world3d.js";
 import { weaponThumb } from "./thumbs.js";
 import { SKINS, CAMOS, SKIN_IDS, CAMO_IDS, cleanSkin, cleanCamo } from "./skins.js";
+import { PRICES, REWARDS, getCoins, addCoins, isOwned, buy } from "./shop.js";
 
 const $ = (id) => document.getElementById(id);
 const TICK = 0.05;
@@ -118,6 +119,15 @@ function sendLook() {
   if (transport && !transport.local) transport.send({ t: "loadout", lo: myLoadout, skin: mySkin, camo: myCamo });
 }
 let loadoutReturn = "menu";
+function showCoins() {
+  const c = getCoins();
+  for (const id of ["coinsMenu", "coinsShop"]) $(id).textContent = c;
+}
+showCoins();
+// Nicht gekaufte Sachen aus dem Loadout entfernen (z. B. nach Löschen der Browserdaten)
+myLoadout = myLoadout.map((w, i) => (isOwned(w) ? w : SLOT_CHOICES[i][0]));
+if (!isOwned("skin:" + mySkin)) mySkin = "wald";
+if (!isOwned("camo:" + myCamo)) myCamo = "standard";
 function loadoutSummary() {
   $("loadoutSummary").textContent = "– " + myLoadout.map((w) => WEAPONS[w].name).join(", ") + " · " + SKINS[mySkin].name;
 }
@@ -133,7 +143,18 @@ function weaponStats(w) {
   return statBar("Schaden", (W.dmg * W.pellets) / 110) + statBar("Feuerrate", 0.066 / W.cd) + statBar("Reichweite", Math.min(1, W.falloff[1] / 1300) * (W.life > 0.5 ? 1 : 0.5)) +
     statBar("Genauigkeit", 1 - W.ads * 8 - W.spread * 2) + statBar("Magazin", W.mag / 32) + statBar("DPS", dps / 340);
 }
+function tryBuy(key, name) {
+  const price = PRICES[key] || 0;
+  if (getCoins() < price) { toast(`Zu wenig Münzen: ${name} kostet ${price} 🪙 (du hast ${getCoins()})`); return false; }
+  if (!confirm(`${name} für ${price} Münzen kaufen?`)) return false;
+  buy(key);
+  showCoins();
+  toast(`✅ ${name} gekauft!`);
+  sfx("kill");
+  return true;
+}
 function renderLoadout() {
+  showCoins();
   const box = $("loadoutSlots");
   box.innerHTML = "";
   SLOT_CHOICES.forEach((choices, slot) => {
@@ -144,13 +165,15 @@ function renderLoadout() {
     opts.className = "lo-opts";
     for (const w of choices) {
       const b = document.createElement("button");
-      b.className = "lo-opt" + (myLoadout[slot] === w ? " on" : "");
+      const own = isOwned(w);
+      b.className = "lo-opt" + (myLoadout[slot] === w ? " on" : "") + (own ? "" : " locked");
       const img = weaponThumb(w, myCamo);
       if (img) b.appendChild(img);
       const t = document.createElement("div");
-      t.innerHTML = `<b>${WEAPONS[w].name}</b>${weaponStats(w)}`;
+      t.innerHTML = `<b>${own ? "" : "🔒 "}${WEAPONS[w].name}</b>${weaponStats(w)}${own ? "" : `<span class="price">Kaufen: ${PRICES[w]} 🪙</span>`}`;
       b.appendChild(t);
       b.onclick = () => {
+        if (!own && !tryBuy(w, WEAPONS[w].name)) return;
         myLoadout[slot] = w;
         localStorage.setItem("cw_loadout", myLoadout.join(","));
         loadoutSummary();
@@ -163,7 +186,7 @@ function renderLoadout() {
     box.appendChild(sec);
   });
   // Skins & Waffentarnung
-  const addPicker = (title, ids, table, cur, thumb, set) => {
+  const addPicker = (title, prefix, ids, table, cur, thumb, set) => {
     const sec = document.createElement("div");
     sec.className = "lo-slot";
     sec.innerHTML = `<h3>${title}</h3>`;
@@ -171,26 +194,31 @@ function renderLoadout() {
     opts.className = "lo-opts";
     for (const id of ids) {
       const b = document.createElement("button");
-      b.className = "lo-opt" + (cur === id ? " on" : "");
+      const key = prefix + id;
+      const own = isOwned(key);
+      b.className = "lo-opt" + (cur === id ? " on" : "") + (own ? "" : " locked");
       const img = thumb(id);
       if (img) b.appendChild(img);
       const t = document.createElement("div");
-      t.innerHTML = `<b></b><small class="muted"></small>`;
-      t.querySelector("b").textContent = table[id].name;
+      t.innerHTML = `<b></b><small class="muted"></small>${own ? "" : `<br><span class="price">Kaufen: ${PRICES[key]} 🪙</span>`}`;
+      t.querySelector("b").textContent = (own ? "" : "🔒 ") + table[id].name;
       t.querySelector("small").textContent = table[id].desc;
       b.appendChild(t);
-      b.onclick = () => { set(id); loadoutSummary(); renderLoadout(); sendLook(); };
+      b.onclick = () => {
+        if (!own && !tryBuy(key, table[id].name)) return;
+        set(id); loadoutSummary(); renderLoadout(); sendLook();
+      };
       opts.appendChild(b);
     }
     sec.appendChild(opts);
     box.appendChild(sec);
   };
-  addPicker("🪖 Skin (Spielerfigur)", SKIN_IDS, SKINS, mySkin, (id) => {
+  addPicker("🪖 Skin (Spielerfigur)", "skin:", SKIN_IDS, SKINS, mySkin, (id) => {
     const img = weaponThumb("ar", myCamo, id);
     if (img) img.style.height = "120px";
     return img;
   }, (id) => { mySkin = id; localStorage.setItem("cw_skin", id); });
-  addPicker("🎨 Waffen-Tarnung", CAMO_IDS, CAMOS, myCamo, (id) => weaponThumb(myLoadout[0], id),
+  addPicker("🎨 Waffen-Tarnung", "camo:", CAMO_IDS, CAMOS, myCamo, (id) => weaponThumb(myLoadout[0], id),
     (id) => { myCamo = id; localStorage.setItem("cw_camo", id); });
 }
 $("btnLoadout").onclick = () => { loadoutReturn = "menu"; renderLoadout(); show("loadout"); };
@@ -241,12 +269,19 @@ class LocalServer {
   start() {
     this.game = createGame(this.mapId, this.roster);
     this.handler({ t: "start", map: this.mapId, ranked: false, players: this.roster });
+    this.acc = 0;
+    this.last = performance.now();
     this.timer = setInterval(() => {
-      step(this.game, TICK);
+      // bei langsamen Frames Ticks nachholen, damit die Zeit stimmt
+      const now = performance.now();
+      this.acc = Math.min(this.acc + (now - this.last) / 1000, TICK * 6);
+      this.last = now;
+      if (this.acc < TICK) return;
+      while (this.acc >= TICK && !this.game.over) { step(this.game, TICK); this.acc -= TICK; }
       this.handler(snapshot(this.game));
       if (this.game.over) {
         clearInterval(this.timer);
-        this.handler({ t: "end", winner: this.game.winner, results: results(this.game), progress: this.game.progress, ranked: false });
+        this.handler({ t: "end", winner: this.game.winner, results: results(this.game), score: this.game.score, ranked: false });
       }
     }, TICK * 1000);
   }
@@ -525,7 +560,7 @@ function startGame(m) {
   stopGame();
   const map = getMap(m.map);
   if (!world) {
-    try { world = new World(canvas); } catch (e) { toast("3D wird von diesem Gerät nicht unterstützt (WebGL fehlt)"); return; }
+    try { world = new World(canvas); window.__world = world; } catch (e) { toast("3D wird von diesem Gerät nicht unterstützt (WebGL fehlt)"); return; }
   }
   world.load(map, { skin: mySkin, camo: myCamo });
   world.resize();
@@ -571,12 +606,12 @@ function parseSnap(m) {
     players.set(a[0], {
       id: a[0], x: a[1], y: a[2], a: a[3], hp: a[4], alive: !!a[5], team: a[6], ammo: a[7],
       reloading: !!a[8], shield: !!a[9], kills: a[10], deaths: a[11], respawn: a[12], seq: a[13],
-      weapon: WEAPON_IDS[a[14]], ads: !!a[15], switching: !!a[17], slot: a[18], util: a[19],
+      weapon: WEAPON_IDS[a[14]], ads: !!a[15], switching: !!a[17], slot: a[18], util: a[19], z: a[20] || 0,
       name: info ? info.name : "Spieler", bot: info ? info.bot : false,
       skin: info && info.skin ? info.skin : "wald", camo: info && info.camo ? info.camo : "standard",
     });
   }
-  return { rt: performance.now(), time: m.time, pr: m.pr, h: m.h, players, bullets: m.b, grenades: m.gr || [] };
+  return { rt: performance.now(), time: m.time, ph: m.ph, pt: m.pt, rd: m.rd, sc: m.sc, rtime: m.rt, players, bullets: m.b, grenades: m.gr || [] };
 }
 
 function onSnap(m) {
@@ -590,9 +625,12 @@ function onSnap(m) {
     game.pending = game.pending.filter((i) => i.seq > me.seq);
     game.base = { x: me.x, y: me.y };
     if (!game.disp || !me.alive) game.disp = { x: me.x, y: me.y };
-    if ((me.alive && !game.wasAlive) || !game.yawInit) {
-      // nach (Re-)Spawn Richtung Platte schauen
-      game.yaw = Math.atan2(game.map.plate.y - me.y, game.map.plate.x - me.x);
+    if ((me.alive && !game.wasAlive) || !game.yawInit || game.resetView) {
+      // nach Spawn / neuer Runde Richtung Kartenmitte schauen
+      game.resetView = false;
+      game.disp = { x: me.x, y: me.y };
+      game.jump = { z: 0, vz: 0, prevJ: false };
+      game.yaw = Math.atan2(game.map.h / 2 - me.y, game.map.w / 2 - me.x);
       game.pitch = 0;
       game.yawInit = true;
       game.slot = 0;
@@ -650,14 +688,51 @@ function handleEvent(ev, s) {
       if (b) world.burst(ev.x, ev.y, 60, TEAM_COLORS[b.team], 24, 260, 0.8, 6);
       const wn = WEAPONS[ev.w] ? WEAPONS[ev.w].name : "";
       if (a && b) addFeed(`<span style="color:${TEAM_COLORS[a.team]}">${esc(a.name)}</span> <small>[${esc(wn)}]</small> <span style="color:${TEAM_COLORS[b.team]}">${esc(b.name)}</span>`, true);
-      if (ev.a === profile.id && ev.b !== profile.id) { hitmarker(true); sfx("kill"); }
+      if (ev.a === profile.id && ev.b !== profile.id) { hitmarker(true); sfx("kill"); reward("kill", "Kill"); }
       break;
     }
+    case "round": {
+      const myTeam = me ? me.team : -1;
+      if (ev.winner === -1) banner("Unentschieden", `Stand ${ev.score[0]} : ${ev.score[1]}`, "#ffcc33");
+      else {
+        banner(`Team ${TEAM_NAMES[ev.winner]} gewinnt die Runde`, `Stand ${ev.score[0]} : ${ev.score[1]}`, TEAM_COLORS[ev.winner]);
+        if (ev.winner === myTeam) reward("round", "Runde gewonnen");
+      }
+      sfx(ev.winner === myTeam ? "win" : "lose");
+      break;
+    }
+    case "newround":
+      game.resetView = true;
+      break;
+    case "go":
+      banner("LOS!", "", "#5fe08a", 900);
+      sfx("start");
+      break;
     case "boom":
       world.explode(ev.x, ev.y);
       if (near(ev.x, ev.y, 1500)) { sfx("boom"); game.shake = Math.max(game.shake, near(ev.x, ev.y, 400) ? 14 : 5); }
       break;
   }
+}
+function reward(kind, label) {
+  const n = REWARDS[kind][transport && transport.local ? 1 : 0];
+  addCoins(n);
+  game.earned = (game.earned || 0) + n;
+  const d = document.createElement("div");
+  d.className = "coinpop";
+  d.textContent = `+${n} 🪙 ${label}`;
+  $("hud").appendChild(d);
+  setTimeout(() => d.remove(), 1700);
+}
+function banner(title, sub, color, ms = 2600) {
+  const b = $("banner");
+  b.innerHTML = "";
+  b.append(title);
+  if (sub) { const s = document.createElement("small"); s.textContent = sub; b.appendChild(s); }
+  b.style.color = color || "#fff";
+  b.classList.remove("hidden");
+  clearTimeout(banner._t);
+  banner._t = setTimeout(() => b.classList.add("hidden"), ms);
 }
 function hitmarker(kill) {
   const h = $("hitmarker");
@@ -698,14 +773,20 @@ function selectSlot(i) {
 }
 
 function updateHud(s) {
+  $("score0").textContent = s.sc[0];
+  $("score1").textContent = s.sc[1];
+  $("roundLbl").textContent = "Runde " + s.rd;
+  const sec = s.ph === "live" ? s.rtime : 0;
+  $("roundTime").textContent = s.ph === "pre" ? "Gleich geht's los" : s.ph === "post" ? "Rundenende" : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
   for (const t of [0, 1]) {
-    $("bar" + t).style.width = (s.pr[t] / C.CAPTURE_TIME) * 100 + "%";
-    $("sec" + t).textContent = Math.floor(s.pr[t]) + "s";
+    const list = [...s.players.values()].filter((p) => p.team === t);
+    $("pips" + t).innerHTML = list.map((p) => `<i class="${p.alive ? "" : "dead"}"></i>`).join("");
   }
-  const st = $("plateStatus");
-  if (s.h === 0 || s.h === 1) { st.textContent = `Team ${TEAM_NAMES[s.h]} hält die Platte`; st.style.color = TEAM_COLORS[s.h]; }
-  else if (s.h === 2) { st.textContent = "⚔️ Platte umkämpft!"; st.style.color = "#ffcc33"; }
-  else { st.textContent = "Platte frei – lauf hin!"; st.style.color = "#fff"; }
+  if (s.ph === "pre" && s.pt > 0 && game.lastPt !== s.pt) {
+    banner(`Runde ${s.rd}`, `Start in ${s.pt}…`, "#fff", 1100);
+    sfx("tick");
+  }
+  game.lastPt = s.ph === "pre" ? s.pt : null;
   const me = s.players.get(profile.id);
   if (me) {
     $("hpFill").style.width = me.hp + "%";
@@ -715,7 +796,7 @@ function updateHud(s) {
     $("ammo").textContent = w.melee ? "∞" : w.util ? `${me.util}×` : me.reloading ? "Lädt nach…" : `${me.ammo} / ${w.mag}`;
     const r = $("respawn");
     r.classList.toggle("hidden", me.alive);
-    if (!me.alive) r.innerHTML = `💀 Ausgeschaltet<br><small>Respawn in ${me.respawn}…</small>`;
+    if (!me.alive) r.innerHTML = `💀 Ausgeschaltet<br><small>Du schaust bis zur nächsten Runde zu</small>`;
     const btns = $("invbar").children;
     for (let i = 0; i < btns.length; i++) {
       btns[i].classList.toggle("on", i === game.slot);
@@ -753,7 +834,11 @@ function onEnd(m) {
   const myTeam = mine ? mine.team : -1;
   $("endTitle").textContent = `Team ${TEAM_NAMES[m.winner]} gewinnt!` + (myTeam === m.winner ? " 🎉" : "");
   $("endTitle").style.color = TEAM_COLORS[m.winner];
-  $("endSub").textContent = myTeam === -1 ? "" : myTeam === m.winner ? "Ihr habt die Platte 50 Sekunden gehalten!" : "Diesmal hat es nicht gereicht.";
+  const sc = m.score || [0, 0];
+  $("endSub").textContent = `Endstand ${sc[0]} : ${sc[1]} – ` + (myTeam === -1 ? "" : myTeam === m.winner ? "Ihr habt das Duell gewonnen!" : "Diesmal hat es nicht gereicht.");
+  if (game && myTeam === m.winner) reward("match", "Match gewonnen");
+  $("endCoins").textContent = game && game.earned ? `+${game.earned} 🪙` : "";
+  showCoins();
   const body = $("endBody");
   body.innerHTML = "";
   const sorted = [...m.results].sort((a, b) => a.team - b.team || b.kills - a.kills);
@@ -761,7 +846,7 @@ function onEnd(m) {
     const tr = document.createElement("tr");
     if (r.id === profile.id) tr.className = "me";
     const ch = m.ratings && m.ratings[r.id];
-    const cells = [r.name, TEAM_NAMES[r.team], r.kills, r.deaths, r.plateTime + "s", ch ? `${ch.rating} (${ch.delta >= 0 ? "+" : ""}${ch.delta})` : "–"];
+    const cells = [r.name, TEAM_NAMES[r.team], r.kills, r.deaths, r.dmg, ch ? `${ch.rating} (${ch.delta >= 0 ? "+" : ""}${ch.delta})` : "–"];
     cells.forEach((v, i) => {
       const td = document.createElement("td");
       td.textContent = v;
@@ -793,7 +878,7 @@ $("btnEndOk").onclick = () => {
 // ---------------- Eingabe ----------------
 const keys = new Set();
 const mouse = { down: false, ads: false, latch: false };
-const touchState = { mx: 0, my: 0, fire: false, ads: false, reload: false, latch: false };
+const touchState = { mx: 0, my: 0, fire: false, ads: false, reload: false, latch: false, jump: false };
 let inputTimer = null;
 const SENS = () => Number(localStorage.getItem("cw_sens") || 1);
 
@@ -818,6 +903,7 @@ $("clickToPlay").addEventListener("click", () => canvas.click());
 addEventListener("keydown", (e) => {
   if (!game || e.target.tagName === "INPUT") return;
   keys.add(e.code);
+  if (e.code === "Space") e.preventDefault();
   if (e.code === "Tab") { e.preventDefault(); $("scoreboard").classList.remove("hidden"); renderScoreboard(); }
   if (/^Digit[1-4]$/.test(e.code)) selectSlot(Number(e.code.slice(5)) - 1);
   if (e.code === "KeyQ") selectSlot(game.lastSlot);
@@ -925,6 +1011,8 @@ $("btnAds").addEventListener("pointerdown", (e) => {
   $("btnAds").classList.toggle("on", touchState.ads);
 });
 $("btnReload").addEventListener("pointerdown", (e) => { e.preventDefault(); touchState.reload = true; });
+$("btnJump").addEventListener("pointerdown", (e) => { e.preventDefault(); touchState.jump = true; });
+for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("btnJump").addEventListener(ev, () => { touchState.jump = false; });
 
 function currentInput() {
   let fw = 0, st = 0;
@@ -940,7 +1028,8 @@ function currentInput() {
   const my = Math.sin(y) * fw + Math.cos(y) * st;
   const ads = mouse.ads || touchState.ads;
   const s = mouse.down || mouse.latch || touchState.fire || touchState.latch;
-  return { mx, my, a: y, s, r: keys.has("KeyR") || touchState.reload, z: ads, w: game.slot };
+  const j = keys.has("Space") || touchState.jump;
+  return { mx, my, a: y, s, r: keys.has("KeyR") || touchState.reload, z: ads, w: game.slot, j };
 }
 
 function sendInput() {
@@ -958,10 +1047,11 @@ function sendInput() {
   inp.t = "input";
   transport.send(inp);
   const me = game.meState;
-  if (me && me.alive) {
+  const frozen = game.latest && game.latest.ph === "pre";
+  if (me && me.alive && !frozen) {
     const w = WEAPONS[game.myWeapons[game.slot]];
     const mul = (w.speedMul || 1) * (inp.z && !w.melee && !w.util && !me.reloading ? 0.65 : 1);
-    game.pending.push({ seq: inp.seq, mx: inp.mx, my: inp.my, mul });
+    game.pending.push({ seq: inp.seq, mx: inp.mx, my: inp.my, mul, z: game.jump ? game.jump.z : 0 });
   }
   if (game.pending.length > 40) game.pending.shift();
 }
@@ -1007,7 +1097,7 @@ function frame(now) {
   // eigene Position vorhersagen
   if (me && me.alive && game.base) {
     const pred = { x: game.base.x, y: game.base.y };
-    for (const i of game.pending) movePlayer(map, pred, i.mx, i.my, TICK, i.mul);
+    for (const i of game.pending) { pred.z = i.z; movePlayer(map, pred, i.mx, i.my, TICK, i.mul); }
     if (!game.disp || Math.hypot(pred.x - game.disp.x, pred.y - game.disp.y) > 220) game.disp = pred;
     else {
       const k = 1 - Math.exp(-dt * 22);
@@ -1017,6 +1107,10 @@ function frame(now) {
   }
   const inp = currentInput();
   game.moving = Math.hypot(inp.mx, inp.my) > 0.1;
+  // Sprung lokal vorhersagen (für die Kamera)
+  if (!game.jump) game.jump = { z: 0, vz: 0, prevJ: false };
+  if (me && me.alive && s && s.ph !== "pre") jumpStep(game.jump, inp.j, dt);
+  else game.jump.z = 0;
   const players = interpPlayers(now);
 
   // Zielhilfe auf Touch-Geräten
@@ -1046,12 +1140,19 @@ function frame(now) {
   const curW = game.myWeapons[game.slot];
   const ads = !!inp.z && me && !me.reloading && !WEAPONS[curW].melee && !WEAPONS[curW].util;
   const focus = me && me.alive && game.disp ? game.disp : me || { x: map.w / 2, y: map.h / 2 };
+  // Tot: einem lebenden Teamkollegen (sonst irgendwem) zuschauen
+  let spectate = null;
+  if (me && !me.alive) {
+    const mates = players.filter((p) => p.alive && p.team === me.team);
+    const t = mates[0] || players.find((p) => p.alive);
+    if (t) spectate = { x: t.x, y: t.y, yaw: t.a, dead: true };
+    else spectate = { x: me.x, y: me.y, yaw: game.yaw, dead: true };
+  }
   world.render({
     dt, time: game.time,
     players, bullets, grenades: s ? s.grenades.map((g) => ({ x: g[1], y: g[2] })) : [],
     meId: profile.id,
-    cam: { x: focus.x, y: focus.y, yaw: game.yaw, pitch: game.pitch, dead: !me || !me.alive, moving: game.moving },
-    holder: s ? s.h : -1, pr: s ? s.pr : [0, 0],
+    cam: spectate || { x: focus.x, y: focus.y, z: game.jump.z, yaw: game.yaw, pitch: game.pitch, dead: !me || !me.alive, moving: game.moving && game.jump.z <= 0 },
     weapon: curW, reloading: me && me.reloading, ads,
     recoilKick: game.recoilKick, shake: game.shake,
   });
@@ -1080,8 +1181,6 @@ function drawMinimap(players, focus) {
   mctx.drawImage(game.miniLayer, ox, oy, map.w * s, map.h * s);
   const me = game.meState;
   const myTeam = me ? me.team : 0;
-  mctx.fillStyle = "#ffcc33";
-  mctx.beginPath(); mctx.arc(ox + map.plate.x * s, oy + map.plate.y * s, Math.max(3, map.plate.r * s), 0, Math.PI * 2); mctx.fill();
   for (const p of players) {
     if (!p.alive || p.id === profile.id) continue;
     if (p.team !== myTeam && (!me || Math.hypot(p.x - focus.x, p.y - focus.y) > 650)) continue;
@@ -1159,6 +1258,23 @@ function sfx(kind, dist = 0) {
     return;
   }
   switch (kind) {
+    case "round": {
+      const myTeam = me ? me.team : -1;
+      if (ev.winner === -1) banner("Unentschieden", `Stand ${ev.score[0]} : ${ev.score[1]}`, "#ffcc33");
+      else {
+        banner(`Team ${TEAM_NAMES[ev.winner]} gewinnt die Runde`, `Stand ${ev.score[0]} : ${ev.score[1]}`, TEAM_COLORS[ev.winner]);
+        if (ev.winner === myTeam) reward("round", "Runde gewonnen");
+      }
+      sfx(ev.winner === myTeam ? "win" : "lose");
+      break;
+    }
+    case "newround":
+      game.resetView = true;
+      break;
+    case "go":
+      banner("LOS!", "", "#5fe08a", 900);
+      sfx("start");
+      break;
     case "boom": noise(t, 1.2, 900, 1.0); tone(t, "sine", 80, 25, 0.9, 0.9); break;
     case "swish": noise(t, 0.18, 2500, 0.25, 2, "bandpass"); break;
     case "tick": tone(t, "square", 1800, 1600, 0.05, 0.04); break;

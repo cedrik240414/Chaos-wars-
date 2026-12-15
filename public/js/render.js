@@ -79,6 +79,30 @@ function patternFill(ctx, f, R) {
       ctx.fillStyle = `rgba(0,0,0,${R() * 0.12})`;
       ctx.fillRect(bx + R() * bw, by + R() * bh, 20 + R() * 60, 20 + R() * 60);
     }
+  } else if (f.pattern === "cobble") {
+    ctx.strokeStyle = "rgba(0,0,0,.18)";
+    ctx.lineWidth = 2;
+    for (let y = by, row = 0; y < by + bh; y += 18, row++) {
+      ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + bw, y); ctx.stroke();
+      for (let x = bx + (row % 2) * 9; x < bx + bw; x += 18) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 18); ctx.stroke(); }
+    }
+  } else if (f.pattern === "road") {
+    ctx.fillStyle = "rgba(255,255,255,.04)";
+    for (let i = 0; i < (bw * bh) / 900; i++) ctx.fillRect(bx + R() * bw, by + R() * bh, 3, 3);
+    ctx.strokeStyle = "rgba(240,240,230,.85)";
+    ctx.lineWidth = 6;
+    ctx.setLineDash([60, 50]);
+    const horiz = bw >= bh;
+    ctx.beginPath();
+    if (horiz) { ctx.moveTo(bx, by + bh / 2); ctx.lineTo(bx + bw, by + bh / 2); }
+    else { ctx.moveTo(bx + bw / 2, by); ctx.lineTo(bx + bw / 2, by + bh); }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (f.pattern === "carpet") {
+    for (let x = bx; x < bx + bw; x += 60) for (let y = by; y < by + bh; y += 60) {
+      ctx.fillStyle = ((x + y) / 60) % 2 ? "rgba(255,255,255,.035)" : "rgba(0,0,0,.05)";
+      ctx.fillRect(x, y, 60, 60);
+    }
   } else if (f.pattern === "hazard") {
     ctx.fillStyle = "#2b2b2b";
     ctx.fillRect(bx, by + 14, bw, bh - 28);
@@ -120,6 +144,24 @@ function drawWall(ctx, w, R) {
       }
       break;
     }
+    case "house": case "church": case "tower": case "concrete": case "rack":
+      ctx.fillStyle = { house: "#b5523b", church: "#6f6a64", tower: "#5d5852", concrete: "#7c7f84", rack: "#26282c" }[w.kind];
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 4;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+      if (w.kind !== "rack") { ctx.beginPath(); if (w.w > w.h) { ctx.moveTo(w.x, w.y + w.h / 2); ctx.lineTo(w.x + w.w, w.y + w.h / 2); } else { ctx.moveTo(w.x + w.w / 2, w.y); ctx.lineTo(w.x + w.w / 2, w.y + w.h); } ctx.stroke(); }
+      break;
+    case "glasswall":
+      ctx.fillStyle = "rgba(150,210,255,.7)"; ctx.fillRect(w.x, w.y, w.w, w.h); break;
+    case "desk": case "stall": case "fence":
+      ctx.fillStyle = { desk: "#a07848", stall: "#8a5a2b", fence: "#7a5530" }[w.kind]; ctx.fillRect(w.x, w.y, w.w, w.h); break;
+    case "sofa":
+      ctx.fillStyle = "#4a5d7a"; ctx.fillRect(w.x, w.y, w.w, w.h); break;
+    case "hedge":
+      ctx.fillStyle = "#2f5a2a"; ctx.fillRect(w.x, w.y, w.w, w.h); break;
+    case "car":
+      ctx.fillStyle = "#3b6fb0"; ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.fillStyle = "#1b2630"; ctx.fillRect(w.x + w.w * 0.25, w.y + 6, w.w * 0.5, w.h - 12); break;
     case "stairs": {
       ctx.fillStyle = "#5c6166";
       ctx.fillRect(w.x, w.y, w.w, w.h);
@@ -188,7 +230,7 @@ function drawRockBase(ctx, o) {
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,.3)";
   ctx.beginPath(); ctx.arc(o.x + 6, o.y + 8, o.r, 0, Math.PI * 2); ctx.fill();
-  const col = { tree: "#4a3524", palm: "#7a5a32", post: "#2f3a3a", shrub: "#2e5a2a", barrel: "#b23a2a", rock: "#7d7a72", pillar: "#3a3560" }[o.kind] || "#555";
+  const col = { fountain: "#8d9096", column: "#9a9da2", tree: "#4a3524", palm: "#7a5a32", post: "#2f3a3a", shrub: "#2e5a2a", barrel: "#b23a2a", rock: "#7d7a72", pillar: "#3a3560" }[o.kind] || "#555";
   ctx.fillStyle = col;
   ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
   if (o.kind === "barrel") {
@@ -359,7 +401,6 @@ export function drawMapPreview(canvas, map) {
   ctx.translate(ox, oy);
   ctx.scale(s, s);
   drawCanopy(ctx, map, null);
-  drawPlate(ctx, map.plate, -1, [0, 0], 0);
   ctx.restore();
 }
 

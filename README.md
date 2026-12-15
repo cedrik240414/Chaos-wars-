@@ -1,13 +1,17 @@
 # Chaos Wars
 
-3D-Ego-Shooter im Browser: Team gegen Team. In der Mitte der Karte liegt eine Platte –
-das Team, das sie zuerst **50 Sekunden** hält, gewinnt. Die Teams spawnen immer gegenüber.
+3D-Ego-Shooter im Browser: Team gegen Team im **Duell-Modus**. Jede Runde hat jeder ein Leben –
+das Team, das zuerst **2 Runden** gewinnt (Best of 3), gewinnt das Match. Die Teams spawnen immer gegenüber.
+
+Live: https://chaos-wars.cedrikve.workers.dev
 
 ## Features
 - Ego-Perspektive in 3D (three.js), Maus/Tastatur und Touch-Steuerung (Handy/Tablet)
-- 4 Karten: **Innenhof** (Hauptkarte nach dem Foto), Lagerhalle, Insel, Arena (klein, für 1 gegen 1)
+- 5 große Karten: **Kleinstadt** (Häuser, Kirche, Marktplatz), **Hochhaus** (Büroetage im 40. Stock), Lagerhalle, Insel, Arena
+- Springen (Leertaste / ⤒) mit Sprung- und Laufanimationen; über niedrige Mauern, Autos, Zäune und Tische springen
+- Münzen für Kills, gewonnene Runden und Matches – im Hauptmenü (🛒 Shop) neue Waffen, Skins und Tarnungen kaufen
 - Inventar mit 4 Plätzen, im Hauptmenü wählbar:
-  Hauptwaffe (Sturmgewehr, MP, Schrotflinte, Scharfschützengewehr), Zweitwaffe (Pistole, Revolver),
+  Hauptwaffe (Sturmgewehr, MP, Schrotflinte, Präzisionsgewehr, Scharfschützengewehr, Maschinengewehr), Zweitwaffe (Pistole, Revolver),
   Nahkampf (Messer, Axt), Extra (Granate, Medikit)
 - Realistisches Waffenverhalten: Rückstoß, Streuung beim Laufen, Schadensabfall, Zielen über Visier/Zielfernrohr
 - Skins (Woodland, Wüste, Urban, Arktis, Spezialeinheit, Multicam) und Waffen-Tarnungen
@@ -18,8 +22,9 @@ das Team, das sie zuerst **50 Sekunden** hält, gewinnt. Die Teams spawnen immer
 
 ## Steuerung
 PC: ins Bild klicken, WASD laufen, Maus umschauen, Linksklick schießen, Rechtsklick zielen, R nachladen,
-1–4/Mausrad Inventar, G Granate/Medikit, Tab Punktestand.
-Handy: linker Stick laufen, rechte Seite wischen zum Umschauen, 🔥 schießen, 🎯 zielen, R nachladen.
+Leertaste springen, 1–4/Mausrad Inventar, G Granate/Medikit, Tab Punktestand.
+Handy: linker Stick laufen, rechte Seite wischen zum Umschauen, 🔥 schießen, 🎯 zielen, ⤒ springen, R nachladen,
+Inventar unten antippen.
 
 ## Lokal starten
 ```

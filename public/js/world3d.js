@@ -9,6 +9,9 @@ export const EYE = 108;
 const PLAYER_H = 128;
 
 const THEMES = {
+  kleinstadt: { sky: 0xa9c4dc, fog: [0xb8cbd9, 1500, 6000], hemi: [0xeaf2f8, 0x4d6b3a, 1.1], sun: 1.5, edge: 0x2f5a2a, edgeH: 150 },
+  hochhaus: { sky: 0x8ec3ef, fog: [0xa8cdee, 2500, 14000], hemi: [0xffffff, 0x59606b, 1.0], sun: 1.1, edge: 0x9fd4ff, edgeH: 400, glass: true },
+  stadt: { sky: 0x9fb0bd, fog: [0x9fb0bd, 1200, 5200], hemi: [0xdfe6ea, 0x4a4a4a, 1.05], sun: 1.2, edge: 0x7b7f86, edgeH: 260 },
   innenhof: { sky: 0xaeb8bc, fog: [0xaeb8bc, 900, 3600], hemi: [0xd8e2e6, 0x4a5a3c, 1.1], sun: 0.9, edge: 0x6f7a6a, edgeH: 120 },
   lagerhalle: { sky: 0x24262c, fog: [0x24262c, 600, 2600], hemi: [0xbfc6d6, 0x3a3c40, 1.0], sun: 0.7, edge: 0x4a4d55, edgeH: 520 },
   insel: { sky: 0x8fd0ff, fog: [0x8fd0ff, 1400, 5000], hemi: [0xffffff, 0xd6c28a, 1.1], sun: 1.4, edge: 0x2d7fa8, edgeH: 6 },
@@ -72,7 +75,7 @@ export class World {
     this.opts = opts;
     if (this.scene) this.dispose();
     this.map = map;
-    const th = THEMES[map.id] || THEMES.innenhof;
+    const th = THEMES[map.id] || THEMES.kleinstadt;
     const scene = (this.scene = new THREE.Scene());
     scene.background = new THREE.Color(th.sky);
     scene.fog = new THREE.Fog(...th.fog);
@@ -105,21 +108,96 @@ export class World {
     // Umgebung außerhalb
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(map.w * 6, map.h * 6), new THREE.MeshLambertMaterial({ color: th.edge === 0x2d7fa8 ? 0x2d7fa8 : 0x3a4532 }));
     outer.rotation.x = -Math.PI / 2;
-    outer.position.set(map.w / 2, -2, map.h / 2);
+    outer.position.set(map.w / 2, th.glass ? -4200 : -2, map.h / 2);
     scene.add(outer);
+    if (th.glass) this.buildSkyline(map);
+    if (map.id === "kleinstadt") this.buildTownBackdrop(map);
 
     this.buildWalls(map, th);
     this.buildRocks(map);
     this.buildSlow(map);
     this.buildRoofs(map);
     this.buildLights(map);
-    this.buildPlate(map);
+    this.mergeStatic();
     this.buildPools();
     this.players = new Map();
     this.viewGun = this.makeViewGun();
     this.nadePool = [];
     this.boomLight = new THREE.PointLight(0xff9a40, 0, 700, 1.5);
     this.scene.add(this.boomLight);
+  }
+
+  // Statische Kartenteile pro Material (und Bereich) zu wenigen Meshes zusammenfassen
+  // → viel weniger Draw-Calls, wichtig für iPad/iPhone
+  mergeStatic() {
+    const scene = this.scene;
+    scene.updateMatrixWorld(true);
+    const buckets = new Map();
+    const victims = [];
+    const CELL = 1400;
+    const v = new THREE.Vector3();
+    scene.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) return;
+      const g = o.geometry;
+      if (!g || !g.attributes.position || !g.attributes.normal || g.morphAttributes.position) return;
+      if (o === this.camera || o.parent === this.camera) return;
+      o.getWorldPosition(v);
+ const mt = o.material;
+      const sig = [mt.type, mt.color && mt.color.getHex(), mt.map ? mt.map.source.uuid + ":" + mt.map.wrapS + ":" + mt.map.wrapT : "", mt.emissive && mt.emissive.getHex(), mt.emissiveIntensity, mt.roughness, mt.metalness, mt.transparent, mt.opacity, mt.side, mt.depthWrite, mt.flatShading].join(",");
+      const key = sig + "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + "|" + Math.floor(v.x / CELL) + "," + Math.floor(v.z / CELL);
+      let b = buckets.get(key);
+      if (!b) buckets.set(key, (b = { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, list: [] }));
+      b.list.push(o);
+    });
+    for (const b of buckets.values()) {
+      if (b.list.length < 2) continue;
+      let count = 0;
+      const geos = b.list.map((o) => {
+        let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        g.applyMatrix4(o.matrixWorld);
+        const tm = o.material.map;
+        if (tm && g.attributes.uv) {
+          // Textur-Wiederholung direkt in die UVs backen
+          tm.updateMatrix();
+          const e = tm.matrix.elements, a = g.attributes.uv.array;
+          for (let i = 0; i < a.length; i += 2) {
+            const u = a[i], w = a[i + 1];
+            a[i] = e[0] * u + e[3] * w + e[6];
+            a[i + 1] = e[1] * u + e[4] * w + e[7];
+          }
+        }
+        count += g.attributes.position.count;
+        return g;
+      });
+      const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+      let off = 0;
+      for (const g of geos) {
+        const n = g.attributes.position.count;
+        pos.set(g.attributes.position.array.subarray(0, n * 3), off * 3);
+        nor.set(g.attributes.normal.array.subarray(0, n * 3), off * 3);
+        if (g.attributes.uv) uv.set(g.attributes.uv.array.subarray(0, n * 2), off * 2);
+        off += n;
+        g.dispose();
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+      geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      geo.computeBoundingSphere();
+      let mat = b.mat;
+      if (mat.map && (mat.map.repeat.x !== 1 || mat.map.repeat.y !== 1 || mat.map.offset.x || mat.map.offset.y || mat.map.rotation)) {
+        mat = mat.clone();
+        mat.map = mat.map.clone();
+        mat.map.repeat.set(1, 1); mat.map.offset.set(0, 0); mat.map.rotation = 0;
+        mat.map.needsUpdate = true;
+      }
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = b.cast; m.receiveShadow = b.recv;
+      m.matrixAutoUpdate = false;
+      scene.add(m);
+      victims.push(...b.list);
+    }
+    for (const o of victims) { o.removeFromParent(); o.geometry.dispose(); }
   }
 
   addBox(x, y, z, w, h, d, mat, shadow = true) {
@@ -184,6 +262,98 @@ export class World {
           break;
         }
         case "lowwall": this.addBox(cx, 40, cz, w.w, 80, w.h, mats.lowwall); break;
+        case "house": this.buildHouse(w, R); break;
+        case "church": {
+          const stone = new THREE.MeshStandardMaterial({ map: this.stoneTex(), roughness: 0.9 });
+          this.addBox(cx, 260, cz, w.w, 520, w.h, stone);
+          const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.001, 0.72, 1, 4, 1), new THREE.MeshStandardMaterial({ color: 0x3d4a52, roughness: 0.7 }));
+          roof.rotation.y = Math.PI / 4; roof.scale.set(w.w, 260, w.h); roof.position.set(cx, 650, cz); roof.castShadow = true;
+          this.scene.add(roof);
+          break;
+        }
+        case "tower": {
+          const stone = new THREE.MeshStandardMaterial({ map: this.stoneTex(), roughness: 0.9 });
+          this.addBox(cx, 450, cz, w.w, 900, w.h, stone);
+          const spire = new THREE.Mesh(new THREE.ConeGeometry(w.w * 0.62, 420, 4), new THREE.MeshStandardMaterial({ color: 0x2f6b55, metalness: 0.4, roughness: 0.5 }));
+          spire.rotation.y = Math.PI / 4; spire.position.set(cx, 1110, cz); spire.castShadow = true;
+          this.scene.add(spire);
+          const clock = new THREE.Mesh(new THREE.CircleGeometry(38, 24), new THREE.MeshBasicMaterial({ color: 0xf2efe6 }));
+          clock.position.set(cx, 760, cz + w.h / 2 + 1); this.scene.add(clock);
+          const clock2 = clock.clone(); clock2.position.z = cz - w.h / 2 - 1; clock2.rotation.y = Math.PI; this.scene.add(clock2);
+          break;
+        }
+        case "fence": {
+          const wood = new THREE.MeshStandardMaterial({ color: 0x8a6238, roughness: 0.9 });
+          const along = w.w >= w.h, len = along ? w.w : w.h;
+          this.addBox(cx, 45, cz, along ? len : 6, 8, along ? 6 : len, wood);
+          this.addBox(cx, 20, cz, along ? len : 6, 8, along ? 6 : len, wood);
+          for (let t = 0; t <= len; t += 18) this.addBox(along ? w.x + t : cx, 32, along ? cz : w.y + t, 6, 64, 6, wood, false);
+          break;
+        }
+        case "hedge": this.addBox(cx, 60, cz, w.w, 120, w.h, new THREE.MeshStandardMaterial({ map: this.leafTex(), roughness: 1 })); break;
+        case "stall": {
+          const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.8 });
+          this.addBox(cx, 45, cz, w.w, 90, w.h, wood);
+          for (const a of [-1, 1]) for (const b of [-1, 1]) this.addBox(cx + a * (w.w / 2 - 4), 130, cz + b * (w.h / 2 - 4), 6, 170, 6, wood, false);
+          const canopy = new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, (g) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#f4f1ea" : (R() < 0.5 ? "#c0392b" : "#2e6fb0"); g.fillRect(i * 8, 0, 8, 64); } }) });
+          this.addBox(cx, 218, cz, w.w + 30, 8, w.h + 30, canopy);
+          break;
+        }
+        case "concrete": {
+          const c = new THREE.MeshStandardMaterial({ map: this.stoneTex("concrete"), roughness: 0.95 });
+          this.addBox(cx, 200, cz, w.w, 400, w.h, c);
+          // Aufzugstüren
+          const door = new THREE.MeshStandardMaterial({ color: 0xb9bec4, metalness: 0.9, roughness: 0.25 });
+          for (const zz of [w.y - 1, w.y + w.h + 1]) for (const dx of [-60, 60]) this.addBox(cx + dx, 110, zz, 90, 220, 3, door, false);
+          break;
+        }
+        case "glasswall": {
+          const gm = new THREE.MeshStandardMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.25, metalness: 0.6, roughness: 0.05, depthWrite: false });
+          this.addBox(cx, 200, cz, w.w, 400, w.h, gm, false);
+          const frame = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.3 });
+          this.addBox(cx, 4, cz, w.w + 2, 8, w.h + 2, frame, false);
+          this.addBox(cx, 396, cz, w.w + 2, 8, w.h + 2, frame, false);
+          break;
+        }
+        case "desk": {
+          const top = new THREE.MeshStandardMaterial({ color: 0xc8b08a, roughness: 0.6 });
+          const leg = new THREE.MeshStandardMaterial({ color: 0x555a60, metalness: 0.7, roughness: 0.4 });
+          this.addBox(cx, 68, cz, w.w, 6, w.h, top);
+          for (const a of [-1, 1]) for (const b of [-1, 1]) this.addBox(cx + a * (w.w / 2 - 6), 33, cz + b * (w.h / 2 - 6), 5, 66, 5, leg, false);
+          this.addBox(cx, 35, cz, w.w - 20, 50, w.h * 0.15, leg);
+          const along = w.w >= w.h;
+          const screen = new THREE.MeshStandardMaterial({ color: 0x111418, emissive: 0x1d3c5a, emissiveIntensity: 0.6 });
+          for (let k = -1; k <= 1; k += 2) this.addBox(cx + (along ? k * w.w * 0.25 : 0), 92, cz + (along ? 0 : k * w.h * 0.25), along ? 34 : 4, 22, along ? 4 : 34, screen);
+          break;
+        }
+        case "sofa": {
+          const fab = new THREE.MeshStandardMaterial({ color: 0x4a5d7a, roughness: 1 });
+          this.addBox(cx, 22, cz, w.w, 44, w.h, fab);
+          this.addBox(cx, 55, cz - w.h / 2 + 8, w.w, 40, 16, fab);
+          break;
+        }
+        case "rack": {
+          const rk = new THREE.MeshStandardMaterial({ color: 0x1f2226, metalness: 0.5, roughness: 0.5, emissive: 0x0b2a12, emissiveIntensity: 0.4 });
+          this.addBox(cx, 110, cz, w.w, 220, w.h, rk);
+          break;
+        }
+        case "car": {
+          // Auto: Karosserie, Kabine, Räder
+          const along = w.w >= w.h;
+          const col = [0xb03030, 0x2f5fa8, 0xd8d8d0, 0x2b2b2b, 0x3f7a45, 0xc8a030][Math.floor(R() * 6)];
+          const body = new THREE.MeshStandardMaterial({ color: col, metalness: 0.5, roughness: 0.35 });
+          const glass = new THREE.MeshStandardMaterial({ color: 0x1b2630, metalness: 0.6, roughness: 0.1 });
+          this.addBox(cx, 34, cz, w.w, 40, w.h, body);
+          this.addBox(cx, 70, cz, along ? w.w * 0.55 : w.w * 0.9, 34, along ? w.h * 0.9 : w.h * 0.55, glass);
+          const tire = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+          for (const a of [-1, 1]) for (const b of [-1, 1]) {
+            const wh = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 10, 14), tire);
+            wh.rotation[along ? "x" : "z"] = Math.PI / 2;
+            wh.position.set(cx + (along ? a * w.w * 0.32 : b * (w.w / 2)), 15, cz + (along ? b * (w.h / 2) : a * w.h * 0.32));
+            this.scene.add(wh);
+          }
+          break;
+        }
         case "neon": this.addBox(cx, 90, cz, w.w, 180, w.h, mats.neon); break;
         case "wood": this.addBox(cx, 60, cz, w.w, 120, w.h, mats.wood); break;
         default: this.addBox(cx, 150, cz, w.w, 300, w.h, mats.wall);
@@ -191,7 +361,9 @@ export class World {
     }
     // Rand der Karte
     if (th.edgeH > 10) {
-      const em = new THREE.MeshLambertMaterial({ color: th.edge, transparent: map.id === "innenhof", opacity: map.id === "innenhof" ? 0.85 : 1 });
+      const em = th.glass
+        ? new THREE.MeshStandardMaterial({ color: th.edge, transparent: true, opacity: 0.18, metalness: 0.9, roughness: 0.05, depthWrite: false })
+        : new THREE.MeshLambertMaterial({ color: th.edge });
       const t = 16, H = th.edgeH;
       this.addBox(map.w / 2, H / 2, -t / 2, map.w + 2 * t, H, t, em, false);
       this.addBox(map.w / 2, H / 2, map.h + t / 2, map.w + 2 * t, H, t, em, false);
@@ -256,11 +428,141 @@ export class World {
       } else if (o.kind === "rock") {
         const m = add(new THREE.DodecahedronGeometry(o.r * 1.15, 0), rock, o.x, o.r * 0.6, o.y);
         m.rotation.set(R() * 3, R() * 3, R() * 3);
+      } else if (o.kind === "fountain") {
+        const stone = new THREE.MeshStandardMaterial({ map: this.stoneTex(), roughness: 0.9 });
+        add(new THREE.CylinderGeometry(o.r + 30, o.r + 34, 50, 32), stone, o.x, 25, o.y);
+        const water = new THREE.Mesh(new THREE.CircleGeometry(o.r + 24, 32), new THREE.MeshStandardMaterial({ color: 0x3f8fbf, metalness: 0.3, roughness: 0.1 }));
+        water.rotation.x = -Math.PI / 2; water.position.set(o.x, 46, o.y); this.scene.add(water);
+        add(new THREE.CylinderGeometry(10, 16, 140, 12), stone, o.x, 110, o.y);
+        add(new THREE.CylinderGeometry(40, 30, 14, 20), stone, o.x, 170, o.y);
+      } else if (o.kind === "column") {
+        add(new THREE.CylinderGeometry(o.r, o.r, 400, 20), new THREE.MeshStandardMaterial({ map: this.stoneTex("concrete"), roughness: 0.9 }), o.x, 200, o.y);
       } else if (o.kind === "pillar") {
         add(new THREE.CylinderGeometry(o.r, o.r, 220, 16), pillar, o.x, 110, o.y);
       } else {
         add(new THREE.CylinderGeometry(o.r, o.r, 150, 10), metal, o.x, 75, o.y);
       }
+    }
+  }
+
+  stoneTex(kind = "stone") {
+    this._tex = this._tex || {};
+    if (this._tex[kind]) return this._tex[kind];
+    const t = canvasTex(256, 256, (g) => {
+      g.fillStyle = kind === "concrete" ? "#a3a6aa" : "#9b958a";
+      g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? "0,0,0" : "255,255,255"},${Math.random() * 0.07})`; g.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); }
+      if (kind !== "concrete") {
+        g.strokeStyle = "rgba(60,55,50,.45)"; g.lineWidth = 2;
+        for (let y = 0, r = 0; y < 256; y += 32, r++) {
+          g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
+          for (let x = (r % 2) * 32; x < 256; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); }
+        }
+      }
+    });
+    t.repeat.set(2, 2);
+    return (this._tex[kind] = t);
+  }
+
+  leafTex() {
+    this._tex = this._tex || {};
+    if (this._tex.leaf) return this._tex.leaf;
+    const t = canvasTex(128, 128, (g) => {
+      g.fillStyle = "#2c5426"; g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 500; i++) { g.fillStyle = ["#24481f", "#3a6d31", "#1d3a19", "#4b7d3d"][i % 4]; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 4, 2.5, Math.random() * 3, 0, 7); g.fill(); }
+    });
+    t.repeat.set(2, 1);
+    return (this._tex.leaf = t);
+  }
+
+  // Wohnhaus: farbige Fassade mit Fenstern, Tür, rotes Satteldach
+  buildHouse(w, R) {
+    const cx = w.x + w.w / 2, cz = w.y + w.h / 2;
+    const colors = ["#e8dcc2", "#d9c3a0", "#f0e6d6", "#c9d4c0", "#e3cfc4", "#d6d9de", "#efe3b8"];
+    const col = colors[Math.floor(R() * colors.length)];
+    const floors = 2 + (R() < 0.4 ? 1 : 0);
+    const h = floors * 150;
+    this._tex = this._tex || {};
+    const tex = (this._tex["f" + col] = this._tex["f" + col] || canvasTex(256, 256, (g) => {
+      g.fillStyle = col; g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 600; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.04})`; g.fillRect(Math.random() * 256, Math.random() * 256, 4, 4); }
+      for (const [x, y] of [[40, 50], [150, 50], [40, 170], [150, 170]]) {
+        g.fillStyle = "#5b3b25"; g.fillRect(x - 12, y - 4, 10, 64); g.fillRect(x + 58, y - 4, 10, 64); // Fensterläden
+        g.fillStyle = "#fafafa"; g.fillRect(x - 3, y - 3, 62, 62);
+        g.fillStyle = "#33414d"; g.fillRect(x, y, 56, 56);
+        g.fillStyle = "#fafafa"; g.fillRect(x + 26, y, 4, 56); g.fillRect(x, y + 26, 56, 4);
+      }
+      g.fillStyle = "#8a7d70"; g.fillRect(0, 244, 256, 12);
+    })).clone();
+    tex.repeat.set(Math.max(1, Math.round(Math.max(w.w, w.h) / 170)), floors / 2);
+    this.addBox(cx, h / 2, cz, w.w, h, w.h, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+    // Tür
+    const door = new THREE.MeshStandardMaterial({ color: 0x5a3520, roughness: 0.7 });
+    this.addBox(cx, 55, w.y + w.h + 2, 50, 110, 4, door, false);
+    this.addBox(cx, 55, w.y - 2, 50, 110, 4, door, false);
+    // Satteldach mit Ziegeln
+    const rc = R() < 0.7 ? "#9e3b2a" : "#4a4f55";
+    const roofTex = (this._tex["r" + rc] = this._tex["r" + rc] || canvasTex(128, 128, (g) => {
+      g.fillStyle = rc; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = "rgba(0,0,0,.3)"; g.lineWidth = 2;
+      for (let y = 0; y < 128; y += 12) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
+      for (let y = 0, r = 0; y < 128; y += 12, r++) for (let x = (r % 2) * 8; x < 128; x += 16) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 12); g.stroke(); }
+    }));
+    roofTex.repeat.set(3, 3);
+    const along = w.w >= w.h;
+    const span = along ? w.h : w.w, len = (along ? w.w : w.h) + 30;
+    const shape = new THREE.Shape();
+    shape.moveTo(-span / 2 - 20, 0); shape.lineTo(span / 2 + 20, 0); shape.lineTo(0, span * 0.55); shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false });
+    geo.translate(0, 0, -len / 2);
+    const roof = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.8 }));
+    roof.position.set(cx, h, cz);
+    if (along) roof.rotation.y = Math.PI / 2;
+    roof.castShadow = true;
+    this.scene.add(roof);
+    // Schornstein
+    this.addBox(cx + (R() - 0.5) * w.w * 0.4, h + span * 0.45, cz + (R() - 0.5) * w.h * 0.3, 26, 80, 26, new THREE.MeshStandardMaterial({ color: 0x7a3a2c }));
+  }
+
+  // Skyline rund ums Hochhaus (weit unten und daneben)
+  buildSkyline(map) {
+    const R = rng(77);
+    const mats = [0x6f8aa3, 0x8fa5b8, 0x5d6f80, 0xa3b3c0].map((c) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.6, roughness: 0.25 }));
+    for (let i = 0; i < 70; i++) {
+      const a = R() * Math.PI * 2, d = 4000 + R() * 9000;
+      const w = 500 + R() * 900, h = 3000 + R() * 6000;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * (0.7 + R() * 0.6)), mats[i % 4]);
+      m.position.set(map.w / 2 + Math.cos(a) * d, -4200 + h / 2, map.h / 2 + Math.sin(a) * d);
+      this.scene.add(m);
+    }
+    // Decke mit Lichtern (drinnen)
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(map.w, map.h), new THREE.MeshStandardMaterial({ color: 0xe6e8ea, roughness: 1, side: THREE.DoubleSide }));
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(map.w / 2, 400, map.h / 2);
+    this.scene.add(ceil);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    for (let x = 250; x < map.w; x += 500) for (let y = 250; y < map.h; y += 500) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(160, 3, 40), lampMat);
+      l.position.set(x, 398, y);
+      this.scene.add(l);
+    }
+    // Fensterrahmen der Fassade
+    const frame = new THREE.MeshStandardMaterial({ color: 0x3a3f46, metalness: 0.8, roughness: 0.3 });
+    for (let x = 0; x <= map.w; x += 250) { this.addBox(x, 200, -8, 10, 400, 16, frame, false); this.addBox(x, 200, map.h + 8, 10, 400, 16, frame, false); }
+    for (let y = 0; y <= map.h; y += 250) { this.addBox(-8, 200, y, 16, 400, 10, frame, false); this.addBox(map.w + 8, 200, y, 16, 400, 10, frame, false); }
+  }
+
+  // Häuser hinter der Hecke, damit die Kleinstadt weitergeht
+  buildTownBackdrop(map) {
+    const R = rng(99);
+    for (let i = 0; i < 40; i++) {
+      const side = i % 4;
+      const t = R();
+      const off = 450 + R() * 700;
+      const x = side < 2 ? t * map.w : side === 2 ? -off : map.w + off;
+      const y = side < 2 ? (side === 0 ? -off : map.h + off) : t * map.h;
+      const w = 260 + R() * 160, h = 240 + R() * 140;
+      this.buildHouse({ x: x - w / 2, y: y - h / 2, w, h }, R);
     }
   }
 
@@ -323,57 +625,6 @@ export class World {
     }
   }
 
-  buildPlate(map) {
-    const pl = map.plate;
-    const g = new THREE.Group();
-    g.position.set(pl.x, 0, pl.y);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(pl.r, pl.r + 6, 10, 48), new THREE.MeshStandardMaterial({ color: 0xa7abb2, metalness: 0.7, roughness: 0.35 }));
-    base.position.y = 5;
-    base.receiveShadow = true;
-    g.add(base);
-    this.plateGlowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(pl.r * 0.45, 40), this.plateGlowMat);
-    glow.rotation.x = -Math.PI / 2;
-    glow.position.y = 10.5;
-    g.add(glow);
-    // Lichtsäule, damit man die Platte von überall sieht
-    this.beamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(pl.r * 0.9, pl.r, 700, 32, 1, true), this.beamMat);
-    beam.position.y = 350;
-    g.add(beam);
-    this.progMeshes = [null, null];
-    this.progMats = [0, 1].map((t) => new THREE.MeshBasicMaterial({ color: TEAM_COLORS[t], side: THREE.DoubleSide }));
-    this.plateGroup = g;
-    this.lastProg = [-1, -1];
-    this.scene.add(g);
-  }
-
-  updatePlate(holder, pr, time) {
-    const pl = this.map.plate;
-    for (let t = 0; t < 2; t++) {
-      const q = Math.round(pr[t] * 2) / 2;
-      if (q === this.lastProg[t]) continue;
-      this.lastProg[t] = q;
-      if (this.progMeshes[t]) { this.plateGroup.remove(this.progMeshes[t]); this.progMeshes[t].geometry.dispose(); }
-      const frac = q / C.CAPTURE_TIME;
-      if (frac <= 0) { this.progMeshes[t] = null; continue; }
-      const len = frac * Math.PI;
-      // Rot läuft rechts herum, Blau links herum
-      const start = t === 0 ? Math.PI / 2 - len : Math.PI / 2;
-      const m = new THREE.Mesh(new THREE.RingGeometry(pl.r - 14, pl.r - 2, 48, 1, start, len), this.progMats[t]);
-      m.rotation.x = -Math.PI / 2;
-      m.position.y = 11;
-      this.plateGroup.add(m);
-      this.progMeshes[t] = m;
-    }
-    const pulse = 0.5 + 0.5 * Math.sin(time * 5);
-    const col = holder === 0 || holder === 1 ? TEAM_COLORS[holder] : holder === 2 ? "#ffcc33" : "#ffffff";
-    this.plateGlowMat.color.set(col);
-    this.plateGlowMat.opacity = 0.4 + pulse * 0.4;
-    this.beamMat.color.set(col);
-    this.beamMat.opacity = holder === -1 ? 0.08 : 0.12 + pulse * 0.1;
-  }
-
   buildPools() {
     // Kugeln
     this.bulletGeo = new THREE.BoxGeometry(46, 3, 3);
@@ -425,7 +676,7 @@ export class World {
     shield.position.y = 65;
     g.add(shield);
     this.scene.add(g);
-    return { g, sol, cv, tex, sprite, shield, gunHolder: sol.gunHolder, gunId: null, lastHp: -1, lastName: "", team: p.team, skin: p.skin, camo: p.camo, phase: 0, lx: p.x, ly: p.y };
+    return { wasAlive: true, g, sol, cv, tex, sprite, shield, gunHolder: sol.gunHolder, gunId: null, lastHp: -1, lastName: "", team: p.team, skin: p.skin, camo: p.camo, phase: 0, lx: p.x, ly: p.y };
   }
 
   animateSoldier(e, p, dt) {
@@ -441,6 +692,12 @@ export class World {
     l.userData.knee.rotation.z = -Math.max(0, Math.sin(e.phase + 1)) * amp * 1.1;
     r.userData.knee.rotation.z = -Math.max(0, -Math.sin(e.phase + 1)) * amp * 1.1;
     e.g.position.y = Math.abs(Math.sin(e.phase)) * 2.5 * amp;
+    // Sprung: Beine anziehen
+    if ((p.z || 0) > 2) {
+      const t = Math.min(1, p.z / 40);
+      l.rotation.z = 0.5 * t; r.rotation.z = 0.2 * t;
+      l.userData.knee.rotation.z = -1.1 * t; r.userData.knee.rotation.z = -0.9 * t;
+    }
     // Oberkörper leicht in Laufrichtung neigen
     e.sol.head.rotation.z = -0.05 * amp;
   }
@@ -515,12 +772,14 @@ export class World {
     // Kamera
     const cam = this.camera;
     if (view.cam.dead) {
-      cam.position.set(view.cam.x, 520, view.cam.y + 320);
-      cam.rotation.set(-0.95, 0, 0);
+      // Zuschauen: von hinten oben über dem beobachteten Spieler
+      const yaw = view.cam.yaw;
+      cam.position.set(view.cam.x - Math.cos(yaw) * 260, 260, view.cam.y - Math.sin(yaw) * 260);
+      cam.rotation.set(-0.55, -yaw - Math.PI / 2, 0);
       this.viewGun.visible = false;
     } else {
       const bob = view.cam.moving ? Math.sin(view.time * 11) * 2.2 : 0;
-      cam.position.set(view.cam.x, EYE + bob, view.cam.y);
+      cam.position.set(view.cam.x, EYE + bob + (view.cam.z || 0), view.cam.y);
       cam.rotation.set(view.cam.pitch, -view.cam.yaw - Math.PI / 2, 0);
       cam.rotation.x += view.recoilKick || 0;
       if (view.shake) cam.rotation.z = (Math.random() - 0.5) * view.shake * 0.01;
@@ -589,7 +848,6 @@ export class World {
     this.boomT = Math.max(0, (this.boomT || 0) - dt);
     this.boomLight.intensity = this.boomT * 30;
 
-    this.updatePlate(view.holder, view.pr, view.time);
 
     // Spieler
     const seen = new Set();
@@ -602,11 +860,23 @@ export class World {
         e = this.makePlayer(p);
         this.players.set(p.id, e);
       }
-      e.g.visible = p.alive;
-      if (!p.alive) continue;
+      if (!p.alive) {
+        // Todesanimation: nach hinten umfallen, dann verschwinden
+        if (e.wasAlive) { e.deathT = 0; e.wasAlive = false; }
+        e.deathT = (e.deathT || 0) + dt;
+        e.g.visible = e.deathT < 2.5;
+        e.g.rotation.z = Math.min(1, e.deathT * 2.5) * (Math.PI / 2) * 0.95;
+        e.sprite.visible = false;
+        e.shield.visible = false;
+        continue;
+      }
+      if (!e.wasAlive) { e.g.rotation.z = 0; e.sprite.visible = true; }
+      e.wasAlive = true;
+      e.g.visible = true;
       e.g.position.set(p.x, 0, p.y);
       e.g.rotation.y = -p.a;
       this.animateSoldier(e, p, dt);
+      e.g.position.y += p.z || 0;
       e.sprite.material.rotation = 0;
       e.shield.visible = !!p.shield;
       if (e.gunId !== p.weapon) {
