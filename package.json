@@ -1,0 +1,13 @@
+{
+  "name": "chaos-wars",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "three": "^0.187.0",
+    "wrangler": "^4.0.0"
+  }
+}

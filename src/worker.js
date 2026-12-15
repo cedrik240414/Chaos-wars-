@@ -1,0 +1,527 @@
+// Chaos Wars – Cloudflare Worker: Lobbys, Spielserver, 1v1-Schnellsuche und Rangliste
+import { createGame, addPlayer, removePlayer, setInput, step, snapshot, results, cleanLoadout } from "../public/js/sim.js";
+import { MAPS, DEFAULT_MAP } from "../public/js/maps.js";
+import { cleanSkin, cleanCamo } from "../public/js/skins.js";
+
+const TICK_MS = 50; // 20 Ticks pro Sekunde
+const MAX_PLAYERS = 12;
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function newCode(n = 5) {
+  let s = "";
+  const r = crypto.getRandomValues(new Uint8Array(n));
+  for (const b of r) s += CODE_CHARS[b % CODE_CHARS.length];
+  return s;
+}
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+function cleanName(n) {
+  n = String(n || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 16);
+  return n || "Spieler";
+}
+function cleanId(id) {
+  id = String(id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40);
+  return id.length >= 8 ? id : null;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (path === "/api/health") return json({ ok: true });
+
+    if (path === "/api/lobby" && request.method === "POST") {
+      return json({ code: newCode() });
+    }
+
+    let m = path.match(/^\/api\/lobby\/([A-Z0-9]{4,8})\/ws$/);
+    if (m) {
+      if (request.headers.get("Upgrade") !== "websocket") return json({ error: "WebSocket erwartet" }, 426);
+      const code = m[1];
+      const stub = env.LOBBY.get(env.LOBBY.idFromName(code));
+      const u = new URL(request.url);
+      u.searchParams.set("code", code);
+      return stub.fetch(new Request(u.toString(), request));
+    }
+
+    if (path === "/api/queue/ws") {
+      if (request.headers.get("Upgrade") !== "websocket") return json({ error: "WebSocket erwartet" }, 426);
+      const stub = env.MATCH.get(env.MATCH.idFromName("global-1v1"));
+      return stub.fetch(request);
+    }
+
+    if (path === "/api/leaderboard") {
+      const stub = env.LEADERBOARD.get(env.LEADERBOARD.idFromName("global"));
+      return stub.fetch("https://lb/top");
+    }
+
+    m = path.match(/^\/api\/player\/([a-zA-Z0-9_-]{8,40})$/);
+    if (m) {
+      const stub = env.LEADERBOARD.get(env.LEADERBOARD.idFromName("global"));
+      return stub.fetch("https://lb/player/" + m[1]);
+    }
+
+    if (path.startsWith("/api/")) return json({ error: "Nicht gefunden" }, 404);
+    return env.ASSETS.fetch(request);
+  },
+};
+
+// ======================================================================
+// Lobby + Spielraum (ein Durable Object pro Lobby-Code)
+// ======================================================================
+export class Lobby {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.code = "";
+    this.members = new Map(); // id -> {id,name,team,bot,ws,skill}
+    this.hostId = null;
+    this.mapId = DEFAULT_MAP;
+    this.randomTeams = false;
+    this.phase = "lobby"; // lobby | countdown | game | end
+    this.game = null;
+    this.timer = null;
+    this.countdown = 0;
+    this.matchmade = false;
+    this.botCounter = 0;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    this.code = url.searchParams.get("code") || this.code;
+    const id = cleanId(url.searchParams.get("id"));
+    const name = cleanName(url.searchParams.get("name"));
+    const loadout = cleanLoadout(url.searchParams.get("lo") || "", false);
+    const skin = cleanSkin(url.searchParams.get("sk"), false);
+    const camo = cleanCamo(url.searchParams.get("cm"), false);
+    if (url.searchParams.get("mm") === "1" && this.members.size === 0) {
+      this.matchmade = true;
+      this.mapId = Math.random() < 0.5 ? "innenhof" : "arena";
+    }
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    server.accept();
+
+    if (!id) {
+      server.send(JSON.stringify({ t: "error", msg: "Ungültige Spieler-ID" }));
+      server.close(1008, "bad id");
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    const humans = [...this.members.values()].filter((x) => !x.bot);
+    if (this.members.size >= MAX_PLAYERS && !this.members.has(id)) {
+      server.send(JSON.stringify({ t: "error", msg: "Lobby ist voll" }));
+      server.close(1008, "full");
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    if (this.matchmade && humans.length >= 2 && !this.members.has(id)) {
+      server.send(JSON.stringify({ t: "error", msg: "Dieses Duell ist schon voll" }));
+      server.close(1008, "full");
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    let mem = this.members.get(id);
+    if (mem) {
+      try { mem.ws && mem.ws.close(1000, "neue Verbindung"); } catch {}
+      mem.ws = server;
+      mem.name = name;
+      mem.loadout = loadout;
+      mem.skin = skin;
+      mem.camo = camo;
+    } else {
+      mem = { id, name, team: this.smallerTeam(), bot: false, ws: server, loadout, skin, camo };
+      this.members.set(id, mem);
+      if (this.game && !this.game.over) {
+        addPlayer(this.game, mem);
+      }
+    }
+    if (!this.hostId || !this.members.has(this.hostId) || this.members.get(this.hostId).bot) this.hostId = id;
+
+    server.addEventListener("message", (e) => this.onMessage(mem, server, e.data));
+    const bye = () => this.onClose(mem, server);
+    server.addEventListener("close", bye);
+    server.addEventListener("error", bye);
+
+    this.broadcastLobby();
+    if (this.game) {
+      server.send(JSON.stringify(this.startMsg()));
+    }
+    if (this.matchmade && this.phase === "lobby" && this.humanCount() === 2) this.startCountdown();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  humanCount() {
+    return [...this.members.values()].filter((m) => !m.bot).length;
+  }
+
+  smallerTeam() {
+    const c = [0, 0];
+    for (const m of this.members.values()) c[m.team]++;
+    return c[0] <= c[1] ? 0 : 1;
+  }
+
+  lobbyMsg() {
+    return {
+      t: "lobby",
+      code: this.code,
+      hostId: this.hostId,
+      map: this.mapId,
+      randomTeams: this.randomTeams,
+      phase: this.phase,
+      matchmade: this.matchmade,
+      countdown: this.countdown,
+      ranked: this.isRanked(),
+      players: [...this.members.values()].map((m) => ({ id: m.id, name: m.name, team: m.team, bot: m.bot, skin: m.skin, camo: m.camo })),
+    };
+  }
+
+  isRanked() {
+    const teams = [0, 0];
+    for (const m of this.members.values()) {
+      if (m.bot) return false;
+      teams[m.team]++;
+    }
+    return teams[0] > 0 && teams[1] > 0;
+  }
+
+  broadcast(obj) {
+    const s = JSON.stringify(obj);
+    for (const m of this.members.values()) {
+      if (m.ws) {
+        try { m.ws.send(s); } catch {}
+      }
+    }
+  }
+
+  broadcastLobby() {
+    this.broadcast(this.lobbyMsg());
+  }
+
+  onMessage(mem, ws, raw) {
+    if (mem.ws !== ws) return;
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
+    const isHost = mem.id === this.hostId;
+
+    switch (msg.t) {
+      case "input":
+        if (this.game && this.phase === "game") setInput(this.game, mem.id, msg);
+        break;
+      case "loadout":
+        mem.loadout = cleanLoadout(msg.lo, false);
+        mem.skin = cleanSkin(msg.skin, false);
+        mem.camo = cleanCamo(msg.camo, false);
+        this.broadcastLobby();
+        break;
+      case "ping":
+        ws.send(JSON.stringify({ t: "pong", c: msg.c }));
+        break;
+      case "chat": {
+        const text = String(msg.text || "").replace(/[\u0000-\u001f]/g, "").slice(0, 120).trim();
+        if (text) this.broadcast({ t: "chat", from: mem.name, team: mem.team, text });
+        break;
+      }
+      case "setTeam": {
+        if (!isHost || this.phase !== "lobby" || this.matchmade) return;
+        const target = this.members.get(String(msg.id));
+        if (target && (msg.team === 0 || msg.team === 1)) target.team = msg.team;
+        this.broadcastLobby();
+        break;
+      }
+      case "shuffle":
+        if (!isHost || this.phase !== "lobby" || this.matchmade) return;
+        this.shuffleTeams();
+        this.broadcastLobby();
+        break;
+      case "randomTeams":
+        if (!isHost || this.matchmade) return;
+        this.randomTeams = !!msg.on;
+        this.broadcastLobby();
+        break;
+      case "map":
+        if (!isHost || this.phase !== "lobby" || this.matchmade) return;
+        if (MAPS[msg.map]) this.mapId = msg.map;
+        this.broadcastLobby();
+        break;
+      case "addBot": {
+        if (!isHost || this.phase !== "lobby" || this.matchmade) return;
+        if (this.members.size >= MAX_PLAYERS) return;
+        const team = msg.team === 0 || msg.team === 1 ? msg.team : this.smallerTeam();
+        const bid = "bot" + ++this.botCounter + "-" + newCode(4);
+        const names = ["Blitz", "Rakete", "Ninja", "Panzer", "Falke", "Viper", "Kobra", "Tornado", "Wolf", "Titan"];
+        const lvl = ["leicht", "mittel", "schwer"].includes(msg.level) ? msg.level : "mittel";
+        const skill = { leicht: 0.35, mittel: 0.6, schwer: 0.88 }[lvl];
+        this.members.set(bid, {
+          id: bid, name: "🤖 " + names[this.botCounter % names.length] + (lvl === "schwer" ? "+" : ""),
+          team, bot: true, ws: null, skill, skin: cleanSkin(null, true), camo: cleanCamo(null, true),
+        });
+        this.broadcastLobby();
+        break;
+      }
+      case "kick": {
+        if (!isHost || this.phase !== "lobby") return;
+        const target = this.members.get(String(msg.id));
+        if (!target || target.id === mem.id) return;
+        this.members.delete(target.id);
+        if (target.ws) {
+          try {
+            target.ws.send(JSON.stringify({ t: "kicked" }));
+            target.ws.close(1000, "kicked");
+          } catch {}
+        }
+        this.broadcastLobby();
+        break;
+      }
+      case "start":
+        if (!isHost || this.phase !== "lobby") return;
+        if (this.members.size < 2) {
+          ws.send(JSON.stringify({ t: "error", msg: "Mindestens 2 Spieler (oder Bots) nötig" }));
+          return;
+        }
+        if (this.randomTeams) this.shuffleTeams();
+        {
+          const c = [0, 0];
+          for (const m of this.members.values()) c[m.team]++;
+          if (!c[0] || !c[1]) {
+            ws.send(JSON.stringify({ t: "error", msg: "Beide Teams brauchen mindestens einen Spieler" }));
+            return;
+          }
+        }
+        this.startCountdown();
+        break;
+      case "backToLobby":
+        if (!isHost || this.phase === "lobby") return;
+        this.stopGame();
+        break;
+    }
+  }
+
+  shuffleTeams() {
+    const list = [...this.members.values()];
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    list.forEach((m, i) => (m.team = i % 2));
+  }
+
+  startCountdown() {
+    this.phase = "countdown";
+    this.countdown = 3;
+    this.broadcastLobby();
+    this.clearTimer();
+    this.timer = setInterval(() => {
+      this.countdown--;
+      if (this.countdown <= 0) {
+        this.clearTimer();
+        this.startGame();
+      } else this.broadcastLobby();
+    }, 1000);
+  }
+
+  startMsg() {
+    return {
+      t: "start",
+      map: this.mapId,
+      ranked: this.ranked,
+      players: [...this.members.values()].map((m) => ({ id: m.id, name: m.name, team: m.team, bot: m.bot, loadout: m.loadout, skin: m.skin, camo: m.camo })),
+    };
+  }
+
+  startGame() {
+    this.ranked = this.isRanked();
+    this.phase = "game";
+    this.game = createGame(this.mapId, [...this.members.values()].map((m) => ({
+      id: m.id, name: m.name, team: m.team, bot: m.bot, skill: m.skill, loadout: m.loadout,
+    })));
+    this.broadcast(this.startMsg());
+    this.broadcastLobby();
+    this.clearTimer();
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+  }
+
+  tick() {
+    const g = this.game;
+    if (!g) return;
+    step(g, TICK_MS / 1000);
+    // Spiel nach 15 Minuten notfalls beenden: Team mit mehr Fortschritt gewinnt
+    if (!g.over && g.time > 900) {
+      g.over = true;
+      g.winner = g.progress[0] >= g.progress[1] ? 0 : 1;
+    }
+    this.broadcast(snapshot(g));
+    if (g.over) this.endGame();
+  }
+
+  async endGame() {
+    this.clearTimer();
+    this.phase = "end";
+    const g = this.game;
+    const res = results(g);
+    let ratings = null;
+    if (this.ranked) {
+      try {
+        const stub = this.env.LEADERBOARD.get(this.env.LEADERBOARD.idFromName("global"));
+        const r = await stub.fetch("https://lb/report", {
+          method: "POST",
+          body: JSON.stringify({ winner: g.winner, players: res.filter((p) => !p.bot) }),
+        });
+        ratings = await r.json();
+      } catch (e) {
+        ratings = null;
+      }
+    }
+    this.broadcast({ t: "end", winner: g.winner, results: res, ratings, progress: g.progress, ranked: this.ranked });
+    this.broadcastLobby();
+    // nach 10 Sekunden zurück in die Lobby
+    this.timer = setTimeout(() => this.stopGame(), 10000);
+  }
+
+  stopGame() {
+    this.clearTimer();
+    this.game = null;
+    this.phase = "lobby";
+    this.countdown = 0;
+    this.broadcast({ t: "toLobby" });
+    this.broadcastLobby();
+  }
+
+  clearTimer() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+
+  onClose(mem, ws) {
+    if (mem.ws !== ws) return; // bereits neu verbunden
+    mem.ws = null;
+    this.members.delete(mem.id);
+    if (this.game) removePlayer(this.game, mem.id);
+    const humans = [...this.members.values()].filter((m) => !m.bot);
+    if (humans.length === 0) {
+      // Niemand mehr da: alles aufräumen
+      this.clearTimer();
+      this.members.clear();
+      this.game = null;
+      this.phase = "lobby";
+      this.hostId = null;
+      return;
+    }
+    if (this.hostId === mem.id) this.hostId = humans[0].id;
+    if (this.game && this.phase === "game") {
+      // Wenn ein Team leer ist, gewinnt das andere
+      const c = [0, 0];
+      for (const p of this.game.players.values()) c[p.team]++;
+      if (!c[0] || !c[1]) {
+        this.game.over = true;
+        this.game.winner = c[0] ? 0 : 1;
+      }
+    }
+    if (this.phase === "countdown" && this.matchmade) {
+      this.clearTimer();
+      this.phase = "lobby";
+    }
+    this.broadcastLobby();
+  }
+}
+
+// ======================================================================
+// 1-gegen-1 Schnellsuche
+// ======================================================================
+export class Matchmaker {
+  constructor(state, env) {
+    this.queue = []; // {id, name, ws}
+  }
+  async fetch(request) {
+    const url = new URL(request.url);
+    const id = cleanId(url.searchParams.get("id"));
+    const name = cleanName(url.searchParams.get("name"));
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    server.accept();
+    if (!id) {
+      server.close(1008, "bad id");
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    this.queue = this.queue.filter((q) => q.id !== id && q.ws.readyState === 1);
+    const entry = { id, name, ws: server };
+    const remove = () => (this.queue = this.queue.filter((q) => q !== entry));
+    server.addEventListener("close", remove);
+    server.addEventListener("error", remove);
+
+    const other = this.queue.shift();
+    if (other) {
+      const code = newCode(6);
+      for (const e of [other, entry]) {
+        try {
+          e.ws.send(JSON.stringify({ t: "match", code, vs: e === other ? name : other.name }));
+          e.ws.close(1000, "match");
+        } catch {}
+      }
+    } else {
+      this.queue.push(entry);
+      server.send(JSON.stringify({ t: "waiting" }));
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+}
+
+// ======================================================================
+// Rangliste (Elo-Wertung)
+// ======================================================================
+export class Leaderboard {
+  constructor(state, env) {
+    this.state = state;
+  }
+  async fetch(request) {
+    const url = new URL(request.url);
+    const st = this.state.storage;
+    if (url.pathname === "/top") {
+      const all = await st.list({ prefix: "p:" });
+      const list = [...all.values()].sort((a, b) => b.rating - a.rating).slice(0, 100);
+      return json({ players: list });
+    }
+    if (url.pathname.startsWith("/player/")) {
+      const p = await st.get("p:" + url.pathname.slice(8));
+      return json({ player: p || null });
+    }
+    if (url.pathname === "/report" && request.method === "POST") {
+      const { winner, players } = await request.json();
+      const stats = {};
+      for (const p of players) {
+        stats[p.id] = (await st.get("p:" + p.id)) || {
+          id: p.id, name: p.name, rating: 1000, wins: 0, losses: 0, kills: 0, deaths: 0, games: 0,
+        };
+      }
+      const avg = [0, 1].map((t) => {
+        const ps = players.filter((p) => p.team === t);
+        return ps.reduce((s, p) => s + stats[p.id].rating, 0) / (ps.length || 1);
+      });
+      const changes = {};
+      for (const p of players) {
+        const s = stats[p.id];
+        const me = avg[p.team], them = avg[1 - p.team];
+        const expected = 1 / (1 + Math.pow(10, (them - me) / 400));
+        const score = p.team === winner ? 1 : 0;
+        const delta = Math.round(32 * (score - expected));
+        s.rating = Math.max(0, s.rating + delta);
+        s.name = p.name;
+        s.games++;
+        if (score) s.wins++; else s.losses++;
+        s.kills += p.kills;
+        s.deaths += p.deaths;
+        s.updated = Date.now();
+        changes[p.id] = { delta, rating: s.rating };
+        await st.put("p:" + p.id, s);
+      }
+      return json(changes);
+    }
+    return json({ error: "?" }, 404);
+  }
+}

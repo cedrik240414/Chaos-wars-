@@ -1,0 +1,205 @@
+// Realistisch aufgebaute Waffenmodelle aus einfachen Formen. Lauf zeigt nach -Z.
+// Einheit: Spiel-Pixel (ca. 72 px = 1 m).
+import * as THREE from "../vendor/three.min.js";
+import { camoTexture, sleeveMaterial } from "./characters3d.js";
+
+const M = {};
+function mats() {
+  if (M.steel) return M;
+  M.steel = new THREE.MeshStandardMaterial({ color: 0x4a4e55, metalness: 0.45, roughness: 0.42 });
+  M.dark = new THREE.MeshStandardMaterial({ color: 0x26282c, metalness: 0.3, roughness: 0.6 });
+  M.poly = new THREE.MeshStandardMaterial({ color: 0x3d3f3a, metalness: 0.05, roughness: 0.75 });
+  M.tan = new THREE.MeshStandardMaterial({ color: 0x8b7a5a, metalness: 0.1, roughness: 0.8 });
+  M.olive = new THREE.MeshStandardMaterial({ color: 0x4d5536, metalness: 0.1, roughness: 0.75 });
+  M.wood = new THREE.MeshStandardMaterial({ color: 0x6b4122, metalness: 0.05, roughness: 0.6 });
+  M.chrome = new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: 0.6, roughness: 0.25 });
+  M.brass = new THREE.MeshStandardMaterial({ color: 0xb08d3a, metalness: 0.8, roughness: 0.35 });
+  M.glass = new THREE.MeshStandardMaterial({ color: 0x5ac8ff, metalness: 0.2, roughness: 0.05, emissive: 0x0a3550 });
+  M.red = new THREE.MeshBasicMaterial({ color: 0xff2020 });
+  M.glove = new THREE.MeshStandardMaterial({ color: 0x2c2a26, roughness: 0.9 });
+  M.sleeve = new THREE.MeshStandardMaterial({ color: 0x4a4f3c, roughness: 0.9 });
+  M.green = new THREE.MeshStandardMaterial({ color: 0x3c4a2a, roughness: 0.7 });
+  M.white = new THREE.MeshStandardMaterial({ color: 0xf0f0ec, roughness: 0.6 });
+  return M;
+}
+
+function box(g, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.rotation.x = rx;
+  g.add(m);
+  return m;
+}
+function cyl(g, r1, r2, len, mat, x = 0, y = 0, z = 0, seg = 12, axis = "z") {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, seg), mat);
+  m.position.set(x, y, z);
+  if (axis === "z") m.rotation.x = Math.PI / 2;
+  if (axis === "x") m.rotation.z = Math.PI / 2;
+  g.add(m);
+  return m;
+}
+
+// Liefert { group, muzzle: Vector3, sightY } – sightY = Höhe der Visierlinie über dem Ursprung
+export function buildWeapon(id, camo = "standard") {
+  const m = mats();
+  const g = new THREE.Group();
+  let muzzle = new THREE.Vector3(0, 0, -40), sightY = 3;
+  switch (id) {
+    case "ar": {
+      box(g, 4.2, 5, 22, m.steel, 0, 0, -2); // Gehäuse
+      box(g, 4.6, 4.6, 17, m.poly, 0, 0.2, -20); // Handschutz
+      for (let i = 0; i < 6; i++) box(g, 4.8, 0.6, 1.2, m.dark, 0, 2.7, -13 - i * 2.6); // Picatinny
+      cyl(g, 0.8, 0.8, 14, m.steel, 0, 0.6, -34);
+      box(g, 1.8, 1.8, 3, m.dark, 0, 0.6, -41); // Mündungsbremse
+      box(g, 3.4, 9, 4.2, m.poly, 0, -6.2, -7, 0.18); // Magazin
+      box(g, 3.2, 6, 3.4, m.poly, 0, -12, -5.3, 0.35);
+      box(g, 3, 7, 3.4, m.poly, 0, -5, 5, -0.28); // Griff
+      box(g, 3.6, 3, 12, m.poly, 0, -0.4, 14); // Schaft
+      box(g, 3.8, 6.4, 3, m.poly, 0, -1.4, 20);
+      box(g, 3.4, 3.2, 6, m.dark, 0, 4.2, -3); // Rotpunktvisier
+      box(g, 2.6, 2.4, 0.3, m.glass, 0, 4.6, -6.1);
+      const dot = box(g, 0.25, 0.25, 0.2, m.red, 0, 4.6, -3);
+      sightY = 4.6; muzzle.set(0, 0.6, -43);
+      break;
+    }
+    case "smg": {
+      box(g, 4, 5, 16, m.steel, 0, 0, -4);
+      box(g, 4.2, 4.2, 7, m.poly, 0, 0, -15);
+      cyl(g, 0.7, 0.7, 6, m.steel, 0, 0.5, -21);
+      cyl(g, 1.4, 1.4, 6, m.dark, 0, 0.5, -26); // Schalldämpfer
+      box(g, 2.6, 11, 3, m.poly, 0, -7.5, -8, 0.05); // langes Magazin
+      box(g, 3, 6.5, 3.2, m.poly, 0, -5, 3, -0.25);
+      box(g, 1, 1, 12, m.steel, 1.4, -0.5, 9); // Klappschaft
+      box(g, 1, 1, 12, m.steel, -1.4, -0.5, 9);
+      box(g, 3.6, 5, 1.2, m.steel, 0, -1, 15);
+      box(g, 0.8, 2, 1, m.steel, 0, 3.4, -14); // Kimme/Korn
+      box(g, 2.4, 1.6, 1, m.steel, 0, 3.2, 2);
+      sightY = 3.9; muzzle.set(0, 0.5, -29.5);
+      break;
+    }
+    case "shotgun": {
+      box(g, 4, 5, 16, m.steel, 0, 0, -1);
+      cyl(g, 1.1, 1.1, 36, m.steel, 0, 1.4, -26); // Lauf
+      cyl(g, 1.1, 1.1, 26, m.dark, 0, -1.4, -21); // Röhrenmagazin
+      cyl(g, 2.2, 2.2, 10, m.wood, 0, -1.4, -18); // Pumpe
+      box(g, 3, 6.5, 3.2, m.wood, 0, -5, 6, -0.4);
+      box(g, 3.4, 4, 16, m.wood, 0, -1.8, 14, -0.12); // Holzschaft
+      box(g, 3.6, 6.5, 2, m.dark, 0, -2.8, 22, -0.12);
+      cyl(g, 0.5, 0.5, 1.2, m.brass, 0, 3, -42, 8, "y"); // Perlkorn
+      sightY = 3.4; muzzle.set(0, 1.4, -44);
+      break;
+    }
+    case "sniper": {
+      box(g, 3.8, 4.6, 22, m.steel, 0, 0, -2);
+      cyl(g, 1, 0.85, 44, m.steel, 0, 0.6, -35); // langer Lauf
+      box(g, 2.4, 2.4, 4, m.dark, 0, 0.6, -58);
+      cyl(g, 2.3, 2.3, 20, m.dark, 0, 6.2, -3); // Zielfernrohr
+      cyl(g, 3.2, 2.3, 5, m.dark, 0, 6.2, -15);
+      cyl(g, 2.9, 2.3, 4, m.dark, 0, 6.2, 8.5);
+      cyl(g, 2.8, 2.8, 0.3, m.glass, 0, 6.2, -17.6);
+      box(g, 1.5, 3, 2, m.dark, 0, 3.4, -9); box(g, 1.5, 3, 2, m.dark, 0, 3.4, 3);
+      cyl(g, 0.6, 0.6, 5, m.chrome, 3.5, 1.5, 4, 8, "x"); // Kammerstängel
+      box(g, 4.2, 6, 30, m.olive, 0, -2.4, 4); // Schaft
+      box(g, 4.4, 8, 4, m.olive, 0, -3.4, 20);
+      box(g, 3, 7, 3.6, m.olive, 0, -6.5, 6, -0.3);
+      box(g, 3, 5, 4, m.dark, 0, -5, -6); // Magazin
+      cyl(g, 0.5, 0.5, 9, m.dark, 1.5, -5, -26, 6, "y"); // Zweibein
+      cyl(g, 0.5, 0.5, 9, m.dark, -1.5, -5, -26, 6, "y");
+      sightY = 6.2; muzzle.set(0, 0.6, -60);
+      break;
+    }
+    case "pistol": {
+      box(g, 3, 3.6, 16, m.steel, 0, 1.6, -5); // Schlitten
+      for (let i = 0; i < 5; i++) box(g, 3.1, 2.6, 0.4, m.dark, 0, 1.8, 0.5 + i * 0.8);
+      box(g, 2.8, 2.2, 12, m.poly, 0, -1, -6); // Rahmen
+      box(g, 2.8, 8, 4, m.poly, 0, -5, 1.5, -0.22); // Griff
+      box(g, 0.8, 2.6, 3.5, m.poly, 0, -2.8, -3.2); // Abzugsbügel
+      box(g, 0.6, 1, 0.8, m.dark, 0, 3.8, -12); box(g, 2.2, 1, 0.8, m.dark, 0, 3.8, 2);
+      sightY = 4.3; muzzle.set(0, 1.6, -14);
+      break;
+    }
+    case "revolver": {
+      cyl(g, 1, 1, 16, m.chrome, 0, 1.6, -11); // Lauf
+      box(g, 1.4, 1.2, 14, m.chrome, 0, 2.8, -11); // Laufschiene
+      cyl(g, 2.6, 2.6, 4.4, m.chrome, 0, 0.6, -1.5, 6); // Trommel
+      box(g, 3, 5, 7, m.chrome, 0, 0.8, 2.5);
+      box(g, 3, 8, 3.8, m.wood, 0, -4.6, 5, -0.4); // Holzgriff
+      box(g, 0.8, 1.6, 0.6, m.chrome, 0, 3.8, -18.5);
+      sightY = 4.2; muzzle.set(0, 1.6, -19.5);
+      break;
+    }
+    case "knife": {
+      box(g, 0.5, 3.2, 15, m.chrome, 0, 0.6, -10); // Klinge
+      box(g, 0.6, 1.2, 15, m.steel, 0, 2.2, -10);
+      box(g, 3.6, 1.2, 1.2, m.steel, 0, 0, -2); // Parierstange
+      box(g, 2.4, 2.8, 10, m.dark, 0, 0, 4); // Griff
+      muzzle.set(0, 0, -18);
+      break;
+    }
+    case "axe": {
+      box(g, 2.6, 2.6, 34, m.wood, 0, 0, -6); // Stiel
+      box(g, 1.2, 9, 8, m.steel, 0, 3, -22); // Kopf
+      box(g, 0.6, 12, 2, m.chrome, 0, 3, -26.5); // Schneide
+      muzzle.set(0, 0, -26);
+      break;
+    }
+    case "grenade": {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(4, 14, 10), m.green);
+      s.scale.set(1, 1.2, 1);
+      g.add(s);
+      box(g, 1.6, 3, 1.6, m.steel, 0, 5, 0);
+      box(g, 1, 0.8, 7, m.steel, 0, 5, 3); // Bügel
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.3, 6, 12), m.chrome);
+      ring.position.set(1.8, 5.5, -1);
+      g.add(ring);
+      muzzle.set(0, 0, -5);
+      break;
+    }
+    case "medkit": {
+      box(g, 12, 9, 6, m.white, 0, 0, -4);
+      box(g, 8, 2.2, 6.2, M.red, 0, 0, -4);
+      box(g, 2.2, 6.2, 6.2, M.red, 0, 0, -4);
+      box(g, 6, 1, 1.5, m.dark, 0, 5, -4);
+      muzzle.set(0, 0, -8);
+      break;
+    }
+  }
+  if (camo && camo !== "standard") {
+    const cm = camoMat(camo);
+    const targets = camo === "damast" ? [m.steel, m.poly, m.olive] : [m.poly, m.olive, m.tan];
+    g.traverse((o) => { if (o.isMesh && targets.includes(o.material)) o.material = cm; });
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return { group: g, muzzle, sightY };
+}
+
+const camoMats = {};
+function camoMat(camo) {
+  if (!camoMats[camo]) {
+    const t = camoTexture("c_" + camo).clone();
+    t.needsUpdate = true;
+    t.repeat.set(0.35, 0.35);
+    camoMats[camo] = new THREE.MeshStandardMaterial({ map: t, metalness: camo === "damast" ? 0.7 : 0.1, roughness: camo === "damast" ? 0.3 : 0.7 });
+  }
+  return camoMats[camo];
+}
+
+// Unterarme + Handschuhe für die Ego-Ansicht
+export function buildArms(skin = "wald") {
+  const m = mats();
+  m.sleeve = sleeveMaterial(skin);
+  const g = new THREE.Group();
+  const r = new THREE.Group();
+  box(r, 5, 5, 26, m.sleeve, 0, 0, 13);
+  box(r, 4.6, 4.6, 6, m.glove, 0, 0, -1);
+  r.position.set(1.5, -7.5, 6);
+  r.rotation.set(0.25, -0.15, 0);
+  const l = new THREE.Group();
+  box(l, 5, 5, 28, m.sleeve, 0, 0, 14);
+  box(l, 4.6, 4.6, 6, m.glove, 0, 0, -1);
+  l.position.set(-3.5, -4, -15);
+  l.rotation.set(0.15, 0.55, 0);
+  g.add(r, l);
+  g.userData = { right: r, left: l };
+  return g;
+}
