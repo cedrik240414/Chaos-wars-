@@ -23,7 +23,7 @@ Live: https://chaos-wars.cedrikve.workers.dev
 ## Steuerung
 PC: ins Bild klicken, WASD laufen, Maus umschauen, Linksklick schießen, Rechtsklick zielen, R nachladen,
 Leertaste springen, 1–4/Mausrad Inventar, G Granate/Medikit, Tab Punktestand.
-Handy: linker Stick laufen, rechte Seite wischen zum Umschauen, 🔥 schießen, 🎯 zielen, ⤒ springen, R nachladen,
+Handy: irgendwo links tippen und ziehen zum Laufen (Joystick erscheint dort), rechte Seite wischen zum Umschauen, 🔥 schießen, 🎯 zielen, ⤒ springen, R nachladen,
 Inventar unten antippen.
 
 ## Lokal starten

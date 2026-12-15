@@ -952,25 +952,44 @@ addEventListener("wheel", (e) => {
 }, { passive: true });
 
 // ----- Touch -----
-function stick(el, onMove) {
+// Schwebender Joystick: erscheint dort, wo man auf der linken Seite hintippt
+function floatingStick(pad, el, onMove) {
   const knob = el.querySelector(".knob");
-  let pid = null;
+  let pid = null, cx = 0, cy = 0;
+  const rad = 65;
   const upd = (e) => {
-    const r = el.getBoundingClientRect();
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, rad = r.width / 2;
     let dx = (e.clientX - cx) / rad, dy = (e.clientY - cy) / rad;
     const l = Math.hypot(dx, dy);
     if (l > 1) { dx /= l; dy /= l; }
     knob.style.transform = `translate(${dx * rad * 0.6}px, ${dy * rad * 0.6}px)`;
     onMove(dx, dy);
   };
-  el.addEventListener("pointerdown", (e) => { pid = e.pointerId; el.setPointerCapture(pid); ensureAudio(); upd(e); });
-  el.addEventListener("pointermove", (e) => e.pointerId === pid && upd(e));
-  const end = (e) => { if (e.pointerId !== pid) return; pid = null; knob.style.transform = ""; onMove(0, 0); };
-  el.addEventListener("pointerup", end);
-  el.addEventListener("pointercancel", end);
+  pad.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (pid !== null) return;
+    pid = e.pointerId;
+    pad.setPointerCapture(pid);
+    ensureAudio();
+    const hud = $("touch").getBoundingClientRect();
+    cx = e.clientX; cy = e.clientY;
+    el.style.left = cx - hud.left - rad + "px";
+    el.style.top = cy - hud.top - rad + "px";
+    el.style.bottom = "auto";
+    el.classList.add("on");
+    upd(e);
+  });
+  pad.addEventListener("pointermove", (e) => e.pointerId === pid && upd(e));
+  const end = (e) => {
+    if (e.pointerId !== pid) return;
+    pid = null;
+    knob.style.transform = "";
+    el.classList.remove("on");
+    onMove(0, 0);
+  };
+  pad.addEventListener("pointerup", end);
+  pad.addEventListener("pointercancel", end);
 }
-stick($("stickL"), (x, y) => { touchState.mx = x; touchState.my = y; });
+floatingStick($("movePad"), $("stickL"), (x, y) => { touchState.mx = x; touchState.my = y; });
 
 // Wischen zum Umschauen (auch auf dem Feuerknopf möglich)
 function lookArea(el, onDown, onUp) {
@@ -1003,8 +1022,6 @@ function lookArea(el, onDown, onUp) {
 }
 lookArea($("lookPad"));
 lookArea($("btnFire"), () => { touchState.fire = true; touchState.latch = true; }, () => { touchState.fire = false; });
-$("btnFire2").addEventListener("pointerdown", (e) => { e.preventDefault(); touchState.fire = true; touchState.latch = true; });
-for (const ev of ["pointerup", "pointercancel"]) $("btnFire2").addEventListener(ev, () => { touchState.fire = false; });
 $("btnAds").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   touchState.ads = !touchState.ads;

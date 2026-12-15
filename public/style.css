@@ -118,12 +118,13 @@ body.is-host .guest-only { display: none !important; }
 #minimap { position: absolute; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); }
 #scoreboard { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(20,22,32,.94); border: 1px solid #343a55; border-radius: 14px; padding: 14px; min-width: min(520px, 92vw); }
 #touch .stick { position: absolute; bottom: max(30px, env(safe-area-inset-bottom)); width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.2); touch-action: none; }
-#stickL { left: 24px; }
+#hud #touch #stickL { left: 24px; opacity: 0; transition: opacity .15s; pointer-events: none; }
+#hud #touch #stickL.on { opacity: 1; }
+#movePad { position: absolute; left: 0; top: 0; width: 45%; height: 100%; pointer-events: auto; touch-action: none; }
 .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(255,255,255,.35); }
 #lookPad { position: absolute; right: 0; top: 0; width: 55%; height: 100%; pointer-events: auto; touch-action: none; }
 .tbtn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; font-weight: 900; font-size: 20px; color: #fff; background: rgba(255,255,255,.15); border: 2px solid rgba(255,255,255,.35); user-select: none; -webkit-user-select: none; }
 .tbtn.fire { right: 34px; bottom: calc(max(30px, env(safe-area-inset-bottom)) + 70px); width: 84px; height: 84px; font-size: 32px; background: rgba(255,77,94,.35); }
-.tbtn.fire2 { left: 24px; bottom: calc(max(30px, env(safe-area-inset-bottom)) + 160px); width: 60px; height: 60px; background: rgba(255,77,94,.3); }
 .tbtn.ads { right: 132px; bottom: calc(max(30px, env(safe-area-inset-bottom)) + 120px); width: 60px; height: 60px; }
 .tbtn.ads.on { background: rgba(255,204,51,.45); }
 .tbtn.reload { right: 132px; bottom: calc(max(30px, env(safe-area-inset-bottom)) + 40px); width: 54px; height: 54px; }
