@@ -119,6 +119,12 @@ export class Accounts {
       return json(out);
     }
 
+    // interner Aufruf: alle Accounts für die Rangliste
+    if (path === "/list") {
+      const all = await this.st.list({ prefix: "u:" });
+      return json({ users: [...all.values()].filter((x) => !x.banned).map((x) => ({ id: accountId(x.lower), name: x.name })) });
+    }
+
     // ab hier: angemeldet
     const u = await this.userFromToken(b.token);
     if (!u) return err("Bitte neu anmelden", 401);

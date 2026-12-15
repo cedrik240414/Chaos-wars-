@@ -491,7 +491,7 @@ $("btnBoard").onclick = async () => {
     ]);
     const body = $("boardBody");
     body.innerHTML = "";
-    if (!top.players.length) body.innerHTML = `<tr><td colspan="6" class="muted">Noch keine gewerteten Spiele.</td></tr>`;
+    if (!top.players.length) body.innerHTML = `<tr><td colspan="6" class="muted">Noch keine Spieler.</td></tr>`;
     top.players.forEach((p, i) => {
       const tr = document.createElement("tr");
       if (p.id === profile.id) tr.className = "me";
@@ -503,8 +503,8 @@ $("btnBoard").onclick = async () => {
       }
       body.appendChild(tr);
     });
-    if (me.player) {
-      const p = me.player;
+    const p = top.players.find((x) => x.id === profile.id) || me.player;
+    if (p) {
       const rank = top.players.findIndex((x) => x.id === profile.id) + 1;
       $("myStats").innerHTML = "";
       for (const [k, v] of [["Platz", rank || "–"], ["Punkte", p.rating], ["Siege", p.wins], ["Spiele", p.games], ["Kills", p.kills]]) {

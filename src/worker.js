@@ -88,8 +88,19 @@ export default {
     }
 
     if (path === "/api/leaderboard") {
+      // alle Accounts anzeigen, auch ohne gewertete Spiele (Start bei 1000 Punkten)
       const stub = env.LEADERBOARD.get(env.LEADERBOARD.idFromName("global"));
-      return stub.fetch("https://lb/top");
+      const [top, list] = await Promise.all([
+        stub.fetch("https://lb/all").then((r) => r.json()),
+        accounts(env).fetch("https://acc/list", { method: "POST", body: "{}" }).then((r) => r.json()),
+      ]);
+      const stats = new Map(top.players.map((p) => [p.id, p]));
+      const players = list.users.map((u) => {
+        const s = stats.get(u.id);
+        return s ? { ...s, name: u.name } : { id: u.id, name: u.name, rating: 1000, wins: 0, losses: 0, kills: 0, deaths: 0, games: 0 };
+      });
+      players.sort((a, b) => b.rating - a.rating || b.wins - a.wins || b.games - a.games || a.name.localeCompare(b.name));
+      return json({ players: players.slice(0, 200), total: players.length });
     }
 
     m = path.match(/^\/api\/player\/([a-zA-Z0-9_-]{8,40})$/);
@@ -561,6 +572,10 @@ export class Leaderboard {
   async fetch(request) {
     const url = new URL(request.url);
     const st = this.state.storage;
+    if (url.pathname === "/all") {
+      const all = await st.list({ prefix: "p:" });
+      return json({ players: [...all.values()] });
+    }
     if (url.pathname === "/top") {
       const all = await st.list({ prefix: "p:" });
       const list = [...all.values()].sort((a, b) => b.rating - a.rating).slice(0, 100);
