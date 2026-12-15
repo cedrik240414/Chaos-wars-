@@ -11,6 +11,7 @@ Live: https://chaos-wars.cedrikve.workers.dev
 - Automatische Updates: Nach einem Deploy lädt sich das Spiel von selbst neu (mitten im Spiel erst nach dem Match)
 - Ego-Perspektive in 3D (three.js), Maus/Tastatur und Touch-Steuerung (Handy/Tablet)
 - 17 Karten: **Kleinstadt**, **Hochhaus**, **Duell-Arena** und **Kreuzfeuer** (kompakte Arenen für Duelle), **Hafen**, **Bahnhof**, **Tiefgarage**, **Baustelle**, **Bauernhof**, **Bergdorf** (Winter), **Wüstenstadt**, **Einkaufszentrum**, **Burgruine**, **Forschungslabor**, Lagerhalle, Insel, Arena
+- Zwei Spielmodi: **Duell** (Best of 3, ohne Respawn) und **Fahne erobern** (Capture the Flag mit Respawn – 3 Eroberungen gewinnen, 8 Minuten); Modus beim Bot-Spiel und in der Lobby wählbar
 - Springen (Leertaste / ⤒) mit Sprung- und Laufanimationen; über niedrige Mauern, Autos, Zäune und Tische springen
 - Münzen für Kills, gewonnene Runden und Matches – im Shop 270 Waffen (80 Haupt-, 65 Zweit-, 65 Nahkampfwaffen, 60 Extras), 62 Skins (davon 12 mit eigenem 3D-Modell) und 50 Tarnungen
 - Lobby als 3D-Bühne: alle Spieler stehen mit Skin und Waffe nebeneinander

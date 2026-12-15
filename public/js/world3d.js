@@ -727,6 +727,57 @@ export class World {
     }
   }
 
+  // Fahnen-Modus: Fahnenstangen mit wehendem Tuch + Basis-Markierung
+  renderFlags(flags, time) {
+    if (!flags) { if (this.flagObjs) for (const f of this.flagObjs) { f.g.visible = false; f.base.visible = false; } return; }
+    if (!this.flagObjs || this.flagObjs.scene !== this.scene) {
+      this.flagObjs = [0, 1].map((team) => {
+        const col = new THREE.Color(team === 0 ? 0xff4d5e : 0x3ea0ff);
+        const g = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 200, 8), new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 0.8, roughness: 0.3 }));
+        pole.position.y = 100; g.add(pole);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffd24a, metalness: 0.9, roughness: 0.25 }));
+        knob.position.y = 202; g.add(knob);
+        const clothGeo = new THREE.PlaneGeometry(70, 44, 10, 4);
+        clothGeo.translate(35, 0, 0);
+        const cloth = new THREE.Mesh(clothGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.8 }));
+        cloth.position.y = 172; g.add(cloth);
+        // Basis: leuchtender Ring am Boden
+        const base = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.RingGeometry(52, 62, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 1.5; base.add(ring);
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(50, 56, 6, 32), new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6 }));
+        pad.position.y = 3; base.add(pad);
+        this.scene.add(g, base);
+        return { g, cloth, base, pos: clothGeo.attributes.position, orig: clothGeo.attributes.position.array.slice() };
+      });
+      this.flagObjs.scene = this.scene;
+    }
+    for (const f of flags) {
+      const o = this.flagObjs[f.team];
+      o.base.visible = true;
+      o.base.position.set(f.home.x, 0, f.home.y);
+      o.g.visible = !f.mineCarry; // eigene getragene Fahne nicht vor die Kamera stellen
+      if (f.state === 1) {
+        // auf dem Rücken des Trägers
+        o.g.position.set(f.x - 14, 40, f.y - 14);
+        o.g.scale.setScalar(0.75);
+      } else {
+        o.g.position.set(f.x, f.state === 2 ? -30 : 6, f.y);
+        o.g.scale.setScalar(1);
+        o.g.rotation.z = f.state === 2 ? 0.5 : 0;
+      }
+      // Tuch wehen lassen
+      const a = o.pos.array, b = o.orig;
+      for (let i = 0; i < a.length; i += 3) {
+        const u = b[i] / 70;
+        a[i + 2] = Math.sin(time * 6 + b[i] * 0.12 + f.team) * 6 * u;
+        a[i + 1] = b[i + 1] - u * u * 4;
+      }
+      o.pos.needsUpdate = true;
+    }
+  }
+
   // Wohnhaus: farbige Fassade mit Fenstern, Tür, rotes Satteldach
   buildHouse(w, R) {
     const cx = w.x + w.w / 2, cz = w.y + w.h / 2;
@@ -1140,6 +1191,7 @@ export class World {
       this.arms.position.copy(vm.group.position);
       this.arms.rotation.copy(vm.group.rotation);
     }
+    this.renderFlags(view.flags, view.time);
     this.flashT = (this.flashT || 0) - dt;
     this.flash.visible = this.flashT > 0 && vm && vm.group.visible;
     this.flashLight.intensity = this.flashT > 0 ? 3 : 0;

@@ -1,5 +1,5 @@
 // Chaos Wars – Cloudflare Worker: Lobbys, Spielserver, 1v1-Schnellsuche und Rangliste
-import { createGame, addPlayer, removePlayer, setInput, step, snapshot, results, cleanLoadout } from "../public/js/sim.js";
+import { createGame, addPlayer, removePlayer, setInput, step, snapshot, results, cleanLoadout, cleanMode } from "../public/js/sim.js";
 import { MAPS, DEFAULT_MAP } from "../public/js/maps.js";
 import { cleanSkin, cleanCamo } from "../public/js/skins.js";
 import STATIC, { VERSION } from "./static-assets.js";
@@ -126,6 +126,7 @@ export class Lobby {
     this.hostId = null;
     this.mapId = DEFAULT_MAP;
     this.randomTeams = false;
+    this.mode = "duell";
     this.phase = "lobby"; // lobby | countdown | game | end
     this.game = null;
     this.timer = null;
@@ -228,6 +229,7 @@ export class Lobby {
       code: this.code,
       hostId: this.hostId,
       map: this.mapId,
+      mode: this.mode,
       randomTeams: this.randomTeams,
       phase: this.phase,
       matchmade: this.matchmade,
@@ -295,6 +297,11 @@ export class Lobby {
       case "randomTeams":
         if (!isHost || this.matchmade) return;
         this.randomTeams = !!msg.on;
+        this.broadcastLobby();
+        break;
+      case "mode":
+        if (!isHost || this.phase !== "lobby" || this.matchmade) return;
+        this.mode = cleanMode(msg.mode);
         this.broadcastLobby();
         break;
       case "map":
@@ -400,6 +407,7 @@ export class Lobby {
     return {
       t: "start",
       map: this.mapId,
+      mode: this.mode,
       ranked: this.ranked,
       players: [...this.members.values()].map((m) => ({ id: m.id, name: m.name, team: m.team, bot: m.bot, loadout: m.loadout, skin: m.skin, camo: m.camo })),
     };
@@ -410,7 +418,7 @@ export class Lobby {
     this.phase = "game";
     this.game = createGame(this.mapId, [...this.members.values()].map((m) => ({
       id: m.id, name: m.name, team: m.team, bot: m.bot, skill: m.skill, loadout: m.loadout,
-    })));
+    })), this.mode);
     this.broadcast(this.startMsg());
     this.broadcastLobby();
     this.clearTimer();
@@ -436,7 +444,7 @@ export class Lobby {
     const g = this.game;
     const res = results(g);
     let ratings = null;
-    if (this.ranked) {
+    if (this.ranked && g.winner >= 0) {
       try {
         const stub = this.env.LEADERBOARD.get(this.env.LEADERBOARD.idFromName("global"));
         const r = await stub.fetch("https://lb/report", {

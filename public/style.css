@@ -267,3 +267,6 @@ body.touch .invbar button { min-width: 58px; padding: 5px 7px; }
 .lo-opt { background: #0e1013; border-color: #272b33; }
 .lo-opt .traits { display: block; min-height: 1em; margin-bottom: 4px; font-size: 11px; }
 .invbar button b { display: block; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.flaginfo { position: absolute; top: 78px; left: 50%; transform: translateX(-50%); background: rgba(10,12,16,.72); padding: 6px 14px; border-radius: 10px; font-weight: 700; font-size: 15px; white-space: nowrap; pointer-events: none; }
+@media (pointer: coarse) { .flaginfo { top: 64px; font-size: 13px; } }

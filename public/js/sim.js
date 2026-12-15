@@ -17,7 +17,18 @@ export const C = {
   JUMP_V: 640,
   REGEN_DELAY: 999,
   REGEN: 0, // keine Heilung innerhalb einer Runde (nur Medikit)
+  // Fahnen-Modus
+  CTF_CAPS: 3, // Eroberungen zum Sieg
+  CTF_TIME: 480, // 8 Minuten
+  CTF_RESPAWN: 4,
+  FLAG_R: 46, // Aufheb-Radius
+  FLAG_RETURN: 20, // fallengelassene Fahne kehrt nach x s zurück
 };
+export const MODES = {
+  duell: { name: "Duell", desc: "3 Runden – wer ausgeschaltet ist, wartet bis zur nächsten Runde" },
+  ctf: { name: "Fahne erobern", desc: "Hol die gegnerische Fahne zu deiner Basis – mit Respawn" },
+};
+export function cleanMode(m) { return MODES[m] ? m : "duell"; }
 
 // Waffen. dmg = Schaden pro Kugel, cd = Zeit zwischen Schüssen, spread = Streuung (rad) aus der Hüfte,
 // ads = Streuung beim Zielen, bloom = zusätzliche Streuung pro Schuss (Rückstoß), falloff = [ab, bis, minFaktor]
@@ -185,10 +196,11 @@ function rand(a, b) {
   return a + Math.random() * (b - a);
 }
 
-export function createGame(mapId, roster) {
+export function createGame(mapId, roster, mode = "duell") {
   const map = getMap(mapId);
+  mode = cleanMode(mode);
   const g = {
-    map,
+    map, mode,
     mapId: map.id,
     time: 0,
     players: new Map(),
@@ -205,6 +217,13 @@ export function createGame(mapId, roster) {
     over: false,
     events: [],
   };
+  if (mode === "ctf") {
+    g.roundTime = C.CTF_TIME;
+    g.flags = map.spawns.map((sp, team) => {
+      const home = flagHome(map, team);
+      return { team, home, x: home.x, y: home.y, carrier: null, dropT: 0, state: 0 }; // 0 Basis, 1 getragen, 2 liegt
+    });
+  }
   for (const p of roster) addPlayer(g, p);
   return g;
 }
@@ -222,13 +241,76 @@ export function addPlayer(g, { id, name, team, bot = false, skill = 0.6, loadout
   };
   spawn(g, p);
   // wer mitten in einer Runde dazukommt, wartet auf die nächste Runde
-  if (g.phase !== "pre") p.alive = false;
+  if (g.phase !== "pre" && g.mode !== "ctf") p.alive = false;
   g.players.set(id, p);
   return p;
 }
 
 export function removePlayer(g, id) {
+  const p = g.players.get(id);
+  if (p && g.flags) dropFlag(g, p);
   g.players.delete(id);
+}
+
+// ---------- Fahnen ----------
+// Fahne steht in der Basis: Mitte der Spawnzone, etwas zur Kartenmitte gerückt
+export function flagHome(map, team) {
+  const s = map.spawns[team];
+  const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+  const dx = map.w / 2 - cx, dy = map.h / 2 - cy, d = Math.hypot(dx, dy) || 1;
+  let x = cx + (dx / d) * Math.min(s.w, s.h) * 0.25, y = cy + (dy / d) * Math.min(s.w, s.h) * 0.25;
+  return { x: Math.round(x), y: Math.round(y) };
+}
+function dropFlag(g, p) {
+  for (const f of g.flags) {
+    if (f.carrier !== p.id) continue;
+    f.carrier = null;
+    f.state = 2;
+    f.dropT = C.FLAG_RETURN;
+    f.x = p.x; f.y = p.y;
+    g.events.push({ k: "fdrop", team: f.team, id: p.id });
+  }
+}
+function returnFlag(g, f, byId) {
+  f.carrier = null; f.state = 0; f.x = f.home.x; f.y = f.home.y; f.dropT = 0;
+  g.events.push({ k: "fret", team: f.team, id: byId || null });
+}
+function flagStep(g, dt) {
+  for (const f of g.flags) {
+    if (f.state === 1) {
+      const c = g.players.get(f.carrier);
+      if (!c || !c.alive) { if (c) dropFlag(g, c); else returnFlag(g, f); continue; }
+      f.x = c.x; f.y = c.y;
+      // Eroberung: Träger erreicht die eigene Basis, während die eigene Fahne dort steht
+      const own = g.flags[c.team];
+      if (own.state === 0 && Math.hypot(c.x - own.home.x, c.y - own.home.y) < C.FLAG_R + 20) {
+        g.score[c.team]++;
+        c.caps = (c.caps || 0) + 1;
+        g.events.push({ k: "fcap", team: c.team, id: c.id, score: g.score.slice() });
+        returnFlag(g, f, null);
+        if (g.score[c.team] >= C.CTF_CAPS) {
+          g.over = true; g.winner = c.team;
+          g.events.push({ k: "win", team: g.winner });
+          return;
+        }
+      }
+      continue;
+    }
+    if (f.state === 2) {
+      f.dropT -= dt;
+      if (f.dropT <= 0) { returnFlag(g, f, null); continue; }
+    }
+    for (const p of g.players.values()) {
+      if (!p.alive || Math.hypot(p.x - f.x, p.y - f.y) > C.FLAG_R) continue;
+      if (p.team === f.team) {
+        if (f.state === 2) { returnFlag(g, f, p.id); break; } // eigene Fahne zurückbringen
+      } else if (!g.flags.some((o) => o.carrier === p.id)) {
+        f.state = 1; f.carrier = p.id; f.x = p.x; f.y = p.y;
+        g.events.push({ k: "ftake", team: f.team, id: p.id });
+        break;
+      }
+    }
+  }
 }
 
 function spawn(g, p) {
@@ -445,10 +527,41 @@ function botThink(g, p, dt) {
     ai.strafe = Math.random() < 0.5 ? -1 : 1;
   }
   let mx = 0, my = 0;
-  if (hunt && (!target || best > 380)) {
-    [mx, my] = flowDir(map, p.x, p.y, hunt.x, hunt.y);
+  let goal = hunt, carrying = false;
+  if (g.flags) {
+    // Fahnen-Modus: Ziel je nach Lage und Rolle
+    const own = g.flags[p.team], enemy = g.flags[1 - p.team];
+    if (ai.role === undefined) {
+      // in Teams ab 3 Spielern verteidigt jeder dritte Bot die Basis
+      const mates = [...g.players.values()].filter((o) => o.team === p.team);
+      ai.role = mates.length >= 3 && mates.indexOf(p) % 3 === 1 ? "def" : "att";
+    }
+    carrying = enemy.carrier === p.id;
+    if (carrying) goal = own.state === 0 ? own.home : own; // heimbringen (oder eigene Fahne jagen)
+    else if (own.state !== 0 && (ai.role === "def" || Math.hypot(own.x - p.x, own.y - p.y) < 700)) goal = own; // eigene Fahne retten
+    else if (ai.role === "att") {
+      if (enemy.state === 1) { const c = g.players.get(enemy.carrier); goal = c ? { x: c.x + 60, y: c.y + 40 } : enemy; } // Träger begleiten
+      else {
+        // über verschiedene Wege flankieren (links / Mitte / rechts), dann auf die Fahne
+        const ax = enemy.home.x - own.home.x, ay = enemy.home.y - own.home.y, al = Math.hypot(ax, ay) || 1;
+        const prog = ((p.x - own.home.x) * ax + (p.y - own.home.y) * ay) / (al * al);
+        if (ai.lane === undefined || p.respawnedAt !== ai.laneFor) { ai.lane = [-1, 1, 0][Math.floor(Math.random() * 3)]; ai.laneFor = p.respawnedAt; }
+        if (prog < 0.62 && ai.lane) {
+          const span = Math.min(g.map.w, g.map.h) * 0.36;
+          const wx = own.home.x + ax * 0.66 - (ay / al) * span * ai.lane, wy = own.home.y + ay * 0.66 + (ax / al) * span * ai.lane;
+          goal = { x: Math.max(60, Math.min(g.map.w - 60, wx)), y: Math.max(60, Math.min(g.map.h - 60, wy)) };
+        } else goal = enemy;
+      }
+    } else {
+      const h = own.home;
+      goal = hunt && Math.hypot(hunt.x - h.x, hunt.y - h.y) < 900 ? hunt : { x: h.x + Math.cos(g.time * 0.3 + p.x) * 160, y: h.y + Math.sin(g.time * 0.3) * 160 };
+    }
+  }
+  if (goal && (!target || best > 380 || (g.flags && goal !== hunt))) {
+    [mx, my] = flowDir(map, p.x, p.y, goal.x, goal.y);
     const dl = Math.hypot(mx, my) || 1;
-    mx /= dl; my /= dl;
+    if (Math.hypot(goal.x - p.x, goal.y - p.y) < 25 && goal !== hunt) { mx = 0; my = 0; }
+    else { mx /= dl; my /= dl; }
   }
   p.input.j = !!target && Math.random() < 0.02;
   if (target) {
@@ -521,7 +634,8 @@ function damage(g, victim, attackerId, dmg, x, y, wid) {
     victim.alive = false;
     victim.hp = 0;
     victim.deaths++;
-    victim.respawn = 0;
+    victim.respawn = g.mode === "ctf" ? C.CTF_RESPAWN : 0;
+    if (g.flags) dropFlag(g, victim);
     const killer = g.players.get(attackerId);
     if (killer && killer !== victim) killer.kills++;
     g.events.push({ k: "kill", a: attackerId, b: victim.id, x: Math.round(victim.x), y: Math.round(victim.y), w: wid || (killer ? killer.weapons[killer.slot] : "") });
@@ -632,7 +746,13 @@ export function step(g, dt) {
   }
   const frozen = g.phase === "pre";
   for (const p of g.players.values()) {
-    if (!p.alive) continue;
+    if (!p.alive) {
+      if (g.mode === "ctf" && !frozen) {
+        p.respawn -= dt;
+        if (p.respawn <= 0) { spawn(g, p); p.shield = 1.5; p.respawnedAt = g.time; g.events.push({ k: "respawn", id: p.id }); }
+      }
+      continue;
+    }
     if (p.bot && !frozen) botThink(g, p, dt);
     const inp = p.input;
     if (frozen) {
@@ -726,6 +846,17 @@ export function step(g, dt) {
   }
   g.grenades = gl;
 
+  if (g.mode === "ctf") {
+    if (g.phase === "live") {
+      flagStep(g, dt);
+      if (!g.over && g.roundTime <= 0) {
+        g.over = true;
+        g.winner = g.score[0] === g.score[1] ? -1 : g.score[0] > g.score[1] ? 0 : 1;
+        g.events.push({ k: "win", team: g.winner });
+      }
+    }
+    return;
+  }
   // Rundenende prüfen
   if (g.phase === "live") {
     const { a, n, hp } = teamAlive(g);
@@ -760,6 +891,8 @@ export function snapshot(g) {
     ]),
     b: g.bullets.map((b) => [b.id, r(b.x), r(b.y), r(b.vx), r(b.vy), b.team, WEAPON_IDS.indexOf(b.w)]),
     gr: g.grenades.map((q) => [q.id, r(q.x), r(q.y), Math.round(q.t * 10) / 10]),
+    fl: g.flags ? g.flags.map((f) => [r(f.x), r(f.y), f.state, f.carrier, f.state === 2 ? Math.ceil(f.dropT) : 0]) : undefined,
+    mode: g.mode,
     ev: g.events.splice(0),
   };
 }
@@ -767,6 +900,6 @@ export function snapshot(g) {
 export function results(g) {
   return [...g.players.values()].map((p) => ({
     id: p.id, name: p.name, team: p.team, bot: p.bot,
-    kills: p.kills, deaths: p.deaths, dmg: Math.round(p.dmgDone),
+    kills: p.kills, deaths: p.deaths, dmg: Math.round(p.dmgDone), caps: p.caps || 0,
   }));
 }

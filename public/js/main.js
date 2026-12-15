@@ -1,7 +1,7 @@
 // Chaos Wars – Client: Menüs, Lobby, Netzwerk, Steuerung, Darstellung
 import {
   C, TEAM_NAMES, TEAM_COLORS, WEAPONS, WEAPON_IDS, SLOT_CHOICES, SLOT_NAMES, cleanLoadout,
-  getMap, movePlayer, jumpStep, createGame, setInput, step, snapshot, results,
+  getMap, movePlayer, jumpStep, createGame, setInput, step, snapshot, results, MODES, flagHome,
 } from "./sim.js";
 import { MAP_LIST, DEFAULT_MAP } from "./maps.js";
 import { buildMapLayer, drawMapPreview } from "./render.js";
@@ -281,7 +281,7 @@ $("btnLobbyLoadout").onclick = () => { loadoutReturn = "lobby"; renderLoadout();
 $("btnLoadoutDone").onclick = () => show(loadoutReturn);
 
 // ---------------- Training gegen Bots ----------------
-const training = { size: 1, level: "mittel", map: DEFAULT_MAP };
+const training = { size: 1, level: "mittel", map: DEFAULT_MAP, mode: "duell" };
 function segInit(id, key) {
   $(id).addEventListener("click", (e) => {
     const b = e.target.closest("button");
@@ -292,6 +292,14 @@ function segInit(id, key) {
 }
 segInit("trSize", "size");
 segInit("trLevel", "level");
+segInit("trMode", "mode");
+const modeDesc = () => ($("trModeDesc").textContent = MODES[training.mode].desc);
+$("trMode").addEventListener("click", modeDesc);
+modeDesc();
+$("lobbyMode").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b && transport && !b.disabled) transport.send({ t: "mode", mode: b.dataset.v });
+});
 $("btnTraining").onclick = () => {
   myName();
   show("training");
@@ -308,22 +316,23 @@ $("btnTrStart").onclick = () => {
     const count = t === 0 ? training.size - 1 : training.size;
     for (let i = 0; i < count; i++) roster.push({ id: "bot" + n, name: "🤖 " + botNames[n++ % 10], team: t, bot: true, skill, skin: cleanSkin(null, true), camo: cleanCamo(null, true) });
   }
-  transport = new LocalServer(training.map, roster, handleServerMsg);
+  transport = new LocalServer(training.map, roster, handleServerMsg, training.mode);
   transport.start();
 };
 
 // Lokaler "Server" für Bot-Spiele – liefert dieselben Nachrichten wie der Online-Server
 class LocalServer {
-  constructor(mapId, roster, handler) {
+  constructor(mapId, roster, handler, mode) {
     this.local = true;
+    this.mode = mode || "duell";
     this.mapId = mapId;
     this.roster = roster;
     this.handler = handler;
     this.timer = null;
   }
   start() {
-    this.game = createGame(this.mapId, this.roster);
-    this.handler({ t: "start", map: this.mapId, ranked: false, players: this.roster });
+    this.game = createGame(this.mapId, this.roster, this.mode);
+    this.handler({ t: "start", map: this.mapId, mode: this.mode, ranked: false, players: this.roster });
     this.acc = 0;
     this.last = performance.now();
     this.timer = setInterval(() => {
@@ -493,6 +502,10 @@ function renderLobby(L) {
     }
   }
   $("chkRandom").checked = L.randomTeams;
+  for (const b of $("lobbyMode").children) {
+    b.classList.toggle("on", b.dataset.v === (L.mode || "duell"));
+    b.disabled = !isHost || L.matchmade || L.phase !== "lobby";
+  }
   renderMapCards($("lobbyMaps"), L.map, (id) => transport.send({ t: "map", map: id }), !isHost || L.matchmade || L.phase !== "lobby");
   $("countdown").textContent = L.phase === "countdown" ? `Start in ${L.countdown}…` : L.phase === "game" ? "Spiel läuft…" : "";
   $("btnStart").disabled = L.phase !== "lobby";
@@ -643,11 +656,12 @@ function startGame(m) {
     map, names,
     miniLayer: buildMapLayer(map, 180 / Math.max(map.w, map.h * 1.5)),
     snaps: [], base: null, disp: null, pending: [], seq: 0, latest: null,
-    time: 0, ranked: m.ranked, over: false,
+    time: 0, ranked: m.ranked, over: false, mode: m.mode || "duell", flags: null,
     yaw: 0, pitch: 0, yawInit: false, wasAlive: false,
     slot: 0, lastSlot: 1, utilReturn: null,
     recoilKick: 0, shake: 0, moving: false,
     myWeapons: cleanLoadout(meInfo && meInfo.loadout ? meInfo.loadout : myLoadout, false),
+    flagHomes: [flagHome(map, 0), flagHome(map, 1)],
     meState: null,
   };
   $("endScreen").classList.add("hidden");
@@ -684,7 +698,8 @@ function parseSnap(m) {
       skin: info && info.skin ? info.skin : "wald", camo: info && info.camo ? info.camo : "standard",
     });
   }
-  return { rt: performance.now(), time: m.time, ph: m.ph, pt: m.pt, rd: m.rd, sc: m.sc, rtime: m.rt, players, bullets: m.b, grenades: m.gr || [] };
+  const flags = m.fl ? m.fl.map((f, team) => ({ team, x: f[0], y: f[1], state: f[2], carrier: f[3], back: f[4] })) : null;
+  return { rt: performance.now(), time: m.time, ph: m.ph, pt: m.pt, rd: m.rd, sc: m.sc, rtime: m.rt, players, bullets: m.b, grenades: m.gr || [], flags };
 }
 
 function onSnap(m) {
@@ -777,6 +792,34 @@ function handleEvent(ev, s) {
     case "newround":
       game.resetView = true;
       break;
+    case "respawn":
+      if (ev.id === profile.id) game.resetView = true;
+      break;
+    case "ftake": case "fdrop": case "fret": case "fcap": {
+      const myTeam = me ? me.team : 0;
+      const p = ev.id ? s.players.get(ev.id) : null;
+      const who = p ? `<span style="color:${TEAM_COLORS[p.team]}">${esc(p.name)}</span>` : "";
+      const fl = `<span style="color:${TEAM_COLORS[ev.team]}">🚩 Fahne ${TEAM_NAMES[ev.team]}</span>`;
+      const mine = ev.team === myTeam; // eigene Fahne betroffen?
+      if (ev.k === "ftake") {
+        addFeed(`${who} hat die ${fl}!`, true);
+        if (ev.id === profile.id) banner("🚩 Du hast die Fahne!", "Bring sie zu deiner Basis", TEAM_COLORS[ev.team], 2200);
+        else if (mine) banner("⚠️ Eure Fahne wurde geklaut!", "Holt sie zurück!", TEAM_COLORS[ev.team], 2000);
+        sfx(mine ? "lose" : "start");
+      } else if (ev.k === "fdrop") {
+        addFeed(`${fl} wurde fallen gelassen`, true);
+      } else if (ev.k === "fret") {
+        addFeed(`${fl} ist zurück in der Basis`, true);
+        if (ev.id === profile.id) reward("kill", "Fahne zurückgebracht");
+      } else {
+        addFeed(`${who} hat die Fahne erobert!`, true);
+        const ours = ev.team === myTeam;
+        banner(ours ? "🚩 Fahne erobert!" : "Gegner hat eine Fahne erobert", `Stand ${ev.score[0]} : ${ev.score[1]}`, TEAM_COLORS[ev.team], 2600);
+        if (ours) reward("round", ev.id === profile.id ? "Fahne erobert" : "Team hat erobert");
+        sfx(ours ? "win" : "lose");
+      }
+      break;
+    }
     case "go":
       banner("LOS!", "", "#5fe08a", 900);
       sfx("start");
@@ -849,7 +892,8 @@ function selectSlot(i) {
 function updateHud(s) {
   $("score0").textContent = s.sc[0];
   $("score1").textContent = s.sc[1];
-  $("roundLbl").textContent = "Runde " + s.rd;
+  const ctf = game.mode === "ctf";
+  $("roundLbl").textContent = ctf ? "🚩 Fahnen" : "Runde " + s.rd;
   const sec = s.ph === "live" ? s.rtime : 0;
   $("roundTime").textContent = s.ph === "pre" ? "Gleich geht's los" : s.ph === "post" ? "Rundenende" : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
   for (const t of [0, 1]) {
@@ -857,7 +901,7 @@ function updateHud(s) {
     $("pips" + t).innerHTML = list.map((p) => `<i class="${p.alive ? "" : "dead"}"></i>`).join("");
   }
   if (s.ph === "pre" && s.pt > 0 && game.lastPt !== s.pt) {
-    banner(`Runde ${s.rd}`, `Start in ${s.pt}…`, "#fff", 1100);
+    banner(ctf ? "Fahne erobern" : `Runde ${s.rd}`, ctf ? `Start in ${s.pt}… · 3 Eroberungen gewinnen` : `Start in ${s.pt}…`, "#fff", 1100);
     sfx("tick");
   }
   game.lastPt = s.ph === "pre" ? s.pt : null;
@@ -870,7 +914,19 @@ function updateHud(s) {
     $("ammo").textContent = w.melee ? "∞" : w.util ? `${me.util}×` : me.reloading ? "Lädt nach…" : `${me.ammo} / ${w.mag}`;
     const r = $("respawn");
     r.classList.toggle("hidden", me.alive);
-    if (!me.alive) r.innerHTML = `💀 Ausgeschaltet<br><small>Du schaust bis zur nächsten Runde zu</small>`;
+    if (!me.alive) r.innerHTML = ctf ? `💀 Ausgeschaltet<br><small>Respawn in ${Math.max(1, me.respawn)} s</small>` : `💀 Ausgeschaltet<br><small>Du schaust bis zur nächsten Runde zu</small>`;
+    const fi = $("flagInfo");
+    const fls = s.flags;
+    if (ctf && fls) {
+      const own = fls[me.team], enemy = fls[1 - me.team];
+      let t = "";
+      if (enemy.carrier === profile.id) t = own.state === 0 ? "🚩 Du trägst die Fahne – lauf zu deiner Basis!" : "🚩 Du trägst die Fahne – eure eigene Fahne muss erst zurück!";
+      else if (own.state === 1) t = "⚠️ Eure Fahne wurde geklaut!";
+      else if (own.state === 2) t = `⚠️ Eure Fahne liegt am Boden – berühren zum Zurückbringen (${own.back} s)`;
+      else if (enemy.state === 1) t = "✅ Euer Team trägt die gegnerische Fahne";
+      fi.textContent = t;
+      fi.classList.toggle("hidden", !t);
+    } else fi.classList.add("hidden");
     const btns = $("invbar").children;
     for (let i = 0; i < btns.length; i++) {
       btns[i].classList.toggle("on", i === game.slot);
@@ -906,10 +962,18 @@ function onEnd(m) {
   if (document.pointerLockElement) document.exitPointerLock();
   const mine = m.results.find((r) => r.id === profile.id);
   const myTeam = mine ? mine.team : -1;
-  $("endTitle").textContent = `Team ${TEAM_NAMES[m.winner]} gewinnt!` + (myTeam === m.winner ? " 🎉" : "");
-  $("endTitle").style.color = TEAM_COLORS[m.winner];
+  const ctf = game && game.mode === "ctf";
   const sc = m.score || [0, 0];
-  $("endSub").textContent = `Endstand ${sc[0]} : ${sc[1]} – ` + (myTeam === -1 ? "" : myTeam === m.winner ? "Ihr habt das Duell gewonnen!" : "Diesmal hat es nicht gereicht.");
+  if (m.winner < 0) {
+    $("endTitle").textContent = "Unentschieden!";
+    $("endTitle").style.color = "#ffcc33";
+    $("endSub").textContent = `Endstand ${sc[0]} : ${sc[1]}`;
+  } else {
+    $("endTitle").textContent = `Team ${TEAM_NAMES[m.winner]} gewinnt!` + (myTeam === m.winner ? " 🎉" : "");
+    $("endTitle").style.color = TEAM_COLORS[m.winner];
+    $("endSub").textContent = (ctf ? "Fahnen " : "Endstand ") + `${sc[0]} : ${sc[1]} – ` + (myTeam === -1 ? "" : myTeam === m.winner ? (ctf ? "Ihr habt die meisten Fahnen erobert!" : "Ihr habt das Duell gewonnen!") : "Diesmal hat es nicht gereicht.");
+  }
+  $("endCol5").textContent = ctf ? "Fahnen" : "Schaden";
   if (game && myTeam === m.winner) reward("match", "Match gewonnen");
   $("endCoins").textContent = game && game.earned ? `+${game.earned} 🪙` : "";
   showCoins();
@@ -930,7 +994,7 @@ function onEnd(m) {
     const tr = document.createElement("tr");
     if (r.id === profile.id) tr.className = "me";
     const ch = m.ratings && m.ratings[r.id];
-    const cells = [r.name, TEAM_NAMES[r.team], r.kills, r.deaths, r.dmg, ch ? `${ch.rating} (${ch.delta >= 0 ? "+" : ""}${ch.delta})` : "–"];
+    const cells = [r.name, TEAM_NAMES[r.team], r.kills, r.deaths, ctf ? r.caps || 0 : r.dmg, ch ? `${ch.rating} (${ch.delta >= 0 ? "+" : ""}${ch.delta})` : "–"];
     cells.forEach((v, i) => {
       const td = document.createElement("td");
       td.textContent = v;
@@ -1252,6 +1316,11 @@ function frame(now) {
   world.render({
     dt, time: game.time,
     players, bullets, grenades: s ? s.grenades.map((g) => ({ x: g[1], y: g[2] })) : [],
+    flags: s && s.flags ? s.flags.map((f) => {
+      const c = f.state === 1 ? players.find((p) => p.id === f.carrier) : null;
+      const mine = f.carrier === profile.id && me && me.alive && game.disp;
+      return { ...f, x: mine ? game.disp.x : c ? c.x : f.x, y: mine ? game.disp.y : c ? c.y : f.y, home: game.flagHomes[f.team], mineCarry: !!mine };
+    }) : null,
     meId: profile.id,
     cam: spectate || { x: focus.x, y: focus.y, z: game.jump.z, yaw: game.yaw, pitch: game.pitch, dead: !me || !me.alive, moving: game.moving && game.jump.z <= 0 },
     weapon: curW, reloading: me && me.reloading, ads,
@@ -1287,6 +1356,19 @@ function drawMinimap(players, focus) {
     if (p.team !== myTeam && (!me || Math.hypot(p.x - focus.x, p.y - focus.y) > 650)) continue;
     mctx.fillStyle = TEAM_COLORS[p.team];
     mctx.beginPath(); mctx.arc(ox + p.x * s, oy + p.y * s, 3, 0, Math.PI * 2); mctx.fill();
+  }
+  // Fahnen
+  const fl = game.latest && game.latest.flags;
+  if (fl) for (const f of fl) {
+    const h = game.flagHomes[f.team];
+    mctx.strokeStyle = TEAM_COLORS[f.team]; mctx.lineWidth = 1.5;
+    mctx.beginPath(); mctx.arc(ox + h.x * s, oy + h.y * s, 6, 0, Math.PI * 2); mctx.stroke();
+    let fx = f.x, fy = f.y;
+    if (f.state === 1) { const c = players.find((p) => p.id === f.carrier); if (c) { fx = c.x; fy = c.y; } }
+    const X = ox + fx * s, Y = oy + fy * s;
+    mctx.fillStyle = "#222"; mctx.fillRect(X - 1, Y - 9, 2, 10);
+    mctx.fillStyle = TEAM_COLORS[f.team];
+    mctx.beginPath(); mctx.moveTo(X + 1, Y - 9); mctx.lineTo(X + 9, Y - 6); mctx.lineTo(X + 1, Y - 3); mctx.fill();
   }
   // eigener Pfeil
   const x = ox + focus.x * s, y = oy + focus.y * s, a = game.yaw;
