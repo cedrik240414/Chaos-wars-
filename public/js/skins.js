@@ -46,6 +46,25 @@ const MORE_SKINS = [
 MORE_SKINS.forEach(([id, name, h, sat, l, style], i) => {
   SKINS[id] = { name, desc: style === "pixel" ? "Digitales Tarnmuster" : "Geflecktes Tarnmuster", pattern: { ...palette(h, sat, l), style }, vest: hsl(h, sat * 0.7, l - 6), tier: i };
 });
+// Skins mit eigenem 3D-Modell (andere Kleidung, Kopfbedeckung und Ausrüstung)
+// [id, Name, Beschreibung, Modell, Grundfarbe, Flecken, Musterstil, Westenfarbe]
+const MODEL_SKINS = [
+  ["ghillie", "Ghillie-Scharfschütze", "Tarnanzug aus Laub und Fasern", "ghillie", "#4c5a2e", ["#323d1c", "#6b6a34", "#26301a"], "blob", "#3d4a24"],
+  ["panzer", "Schwere Panzerung", "Massive Schutzplatten und Visierhelm", "panzer", "#3b3e42", ["#2a2c30", "#4d5156"], "pixel", "#2d3034"],
+  ["pilot", "Kampfpilot", "Fliegerkombi, Visierhelm und Atemmaske", "pilot", "#5d6650", ["#525a46", "#68715a"], "wave", "#4a5240"],
+  ["einsatz", "Einsatzkommando", "Schwarze Einsatzkleidung mit Schutzschild-Visier", "einsatz", "#1d1f23", ["#16171a", "#26292d"], "pixel", "#121316"],
+  ["polar", "Polarforscher", "Dicker Parka mit Fellkapuze", "polar", "#e8eaec", ["#d2d6da", "#f6f7f8"], "blob", "#c9372c"],
+  ["nomade", "Wüstennomade", "Kopftuch, Umhang und Lederriemen", "nomade", "#c7ab7d", ["#b0936a", "#dac39b"], "wave", "#7a5a3a"],
+  ["sani", "Sanitäter", "Weißer Helm mit rotem Kreuz und Notfalltasche", "sani", "#6f7458", ["#5a5f46", "#82876a"], "blob", "#e8e8e8"],
+  ["schatten", "Schattenkrieger", "Dunkle Stoffwicklung, Stirnband und Klinge", "schatten", "#1b1b22", ["#24242e", "#121217"], "wave", "#2a1f2f"],
+  ["revolverheld", "Revolverheld", "Hut, Halstuch und langer Mantel", "revolverheld", "#6b4a2e", ["#5a3d25", "#7a5838"], "wave", "#3b2a1c"],
+  ["raumfahrer", "Raumfahrer", "Druckanzug mit Glashelm und Lebenserhaltung", "raumfahrer", "#e9ebee", ["#d4d8dc", "#f7f8fa"], "pixel", "#d8dce0"],
+  ["taucher", "Kampftaucher", "Neoprenanzug, Tauchmaske und Pressluftflasche", "taucher", "#15191d", ["#1d2328", "#0e1114"], "wave", "#22303a"],
+  ["offizier", "Offizier", "Ausgehuniform mit Schirmmütze und Orden", "offizier", "#3f4a35", ["#3a4431", "#45503a"], "wave", "#3a4431"],
+];
+MODEL_SKINS.forEach(([id, name, desc, model, base, spots, style, vest], i) => {
+  SKINS[id] = { name, desc: desc + " (eigenes Modell)", model, pattern: { base, spots, style }, vest, tier: 30 + i * 2 };
+});
 const MORE_CAMOS = [
   ["oliv", "Oliv-Fleck", 75, 25, 32, "blob"], ["sand", "Sand-Digital", 40, 35, 55, "pixel"], ["schnee", "Schnee", 200, 10, 82, "blob"],
   ["nacht", "Nacht-Digital", 225, 20, 18, "pixel"], ["herbst", "Herbstlaub", 25, 45, 38, "blob"], ["marine", "Marine", 215, 35, 30, "pixel"],
