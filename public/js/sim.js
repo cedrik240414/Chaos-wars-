@@ -27,6 +27,7 @@ export const C = {
 export const MODES = {
   duell: { name: "Duell", desc: "3 Runden – wer ausgeschaltet ist, wartet bis zur nächsten Runde" },
   ctf: { name: "Fahne erobern", desc: "Hol die gegnerische Fahne zu deiner Basis – mit Respawn" },
+  race: { name: "Autorennen", desc: "Wer zuerst alle Runden schafft, gewinnt" },
 };
 export function cleanMode(m) { return MODES[m] ? m : "duell"; }
 

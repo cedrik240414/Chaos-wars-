@@ -270,3 +270,41 @@ body.touch .invbar button { min-width: 58px; padding: 5px 7px; }
 
 .flaginfo { position: absolute; top: 78px; left: 50%; transform: translateX(-50%); background: rgba(10,12,16,.72); padding: 6px 14px; border-radius: 10px; font-weight: 700; font-size: 15px; white-space: nowrap; pointer-events: none; }
 @media (pointer: coarse) { .flaginfo { top: 64px; font-size: 13px; } }
+
+/* ---------- Autorennen ---------- */
+.race-screen { padding: 0 !important; background: #000; overflow: hidden; }
+.race-screen:not(.hidden) { display: block; }
+.race-screen > :first-child { margin: 0 !important; }
+#raceCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.r-tl { position: absolute; top: 12px; left: 14px; background: rgba(10,12,16,.6); border-radius: 12px; padding: 8px 14px; font-weight: 700; pointer-events: none; }
+.r-pos b { font-size: 44px; line-height: 1; } .r-pos small { font-size: 18px; color: #aab; margin-left: 2px; }
+#rLap { font-size: 16px; } #rTime { font-size: 15px; color: #cfd3da; font-variant-numeric: tabular-nums; }
+#rMini { position: absolute; top: 12px; right: 14px; background: rgba(10,12,16,.45); border-radius: 12px; pointer-events: none; }
+.r-speed { position: absolute; right: 18px; bottom: 18px; text-align: right; background: rgba(10,12,16,.6); border-radius: 12px; padding: 8px 14px; min-width: 130px; pointer-events: none; }
+.r-speed b { font-size: 40px; font-variant-numeric: tabular-nums; } .r-speed small { margin-left: 4px; color: #aab; }
+.r-nitro { height: 8px; background: #2a2d33; border-radius: 4px; margin-top: 6px; overflow: hidden; }
+.r-nitro i { display: block; height: 100%; width: 50%; background: linear-gradient(90deg, #2e8bff, #7fd0ff); }
+.r-center { position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%); font-size: 64px; font-weight: 900; text-shadow: 0 3px 12px #000; text-align: center; pointer-events: none; }
+.r-center small { display: block; font-size: 20px; color: #fff; }
+.r-warn { position: absolute; top: 46%; left: 50%; transform: translateX(-50%); background: #c0392b; color: #fff; font-weight: 800; padding: 8px 18px; border-radius: 10px; pointer-events: none; }
+.r-exit { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); }
+.r-touch button { font: inherit; font-size: 30px; font-weight: 900; color: #fff; background: rgba(20,22,28,.5); border: 2px solid rgba(255,255,255,.25); border-radius: 18px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.r-touch button.on { background: rgba(255,255,255,.3); }
+.r-steer { position: absolute; left: 16px; bottom: 18px; display: flex; gap: 14px; }
+.r-steer button { width: 96px; height: 96px; }
+.r-pedals { position: absolute; right: 16px; bottom: 120px; display: flex; gap: 12px; align-items: flex-end; }
+.r-pedals #rGas { width: 96px; height: 128px; background: rgba(40,160,80,.45); }
+.r-pedals #rBrake { width: 82px; height: 82px; background: rgba(190,50,50,.45); }
+.r-pedals #rNitroBtn { width: 70px; height: 70px; background: rgba(40,110,220,.5); }
+.r-pedals #rNitroBtn.empty { opacity: .35; }
+@media (pointer: coarse) { .r-pedals { bottom: 18px; } .r-speed { bottom: 14px; right: 50%; transform: translateX(50%); text-align: center; } #rMini { width: 130px; height: 115px; } .r-center { font-size: 48px; } }
+.r-end { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); padding: 16px; }
+.r-end .card { max-width: 560px; width: 100%; max-height: 92vh; overflow: auto; }
+.car-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.car-card { font: inherit; color: #e6e8ec; background: #181b20; border: 2px solid #262a31; border-radius: 12px; padding: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
+.car-card img { width: 100%; height: 88px; object-fit: contain; }
+.car-card.on { border-color: #e6e8ec; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.swatches .sw { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #262a31; cursor: pointer; }
+.swatches .sw.on { border-color: #fff; transform: scale(1.12); }
+.map-card.on { outline: 2px solid #e6e8ec; }

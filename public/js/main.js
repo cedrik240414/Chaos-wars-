@@ -7,6 +7,8 @@ import { MAP_LIST, DEFAULT_MAP } from "./maps.js";
 import { buildMapLayer, drawMapPreview } from "./render.js";
 import { World } from "./world3d.js";
 import { LobbyStage } from "./lobby3d.js";
+import { initRace, startRace, stopRace, raceSnap, raceEnd, raceActive, LocalRace, renderTrackCards, renderCarPicker, carPrefs, setCarPrefs } from "./race.js";
+import { DEFAULT_TRACK } from "./racesim.js";
 import { weaponThumb } from "./thumbs.js";
 import { SKINS, CAMOS, SKIN_IDS, CAMO_IDS, cleanSkin, cleanCamo } from "./skins.js";
 import { PRICES, REWARDS, account, setAccount, getCoins, addCoinsPreview, isOwned } from "./shop.js";
@@ -35,9 +37,9 @@ async function api(route, body = {}) {
 }
 
 // ---------------- Bildschirme ----------------
-const screens = ["login", "menu", "training", "lobby", "queue", "board", "help", "loadout", "admin"];
+const screens = ["login", "menu", "training", "lobby", "queue", "board", "help", "loadout", "admin", "raceSetup", "race"];
 function show(name) {
-  if (updateReady && !game && (name === "menu" || name === "training")) { location.reload(); return; }
+  if (updateReady && !game && !raceActive() && (name === "menu" || name === "training" || name === "raceSetup")) { location.reload(); return; }
   if (name === "menu" && account.acc) refreshAccount();
   for (const s of screens) $(s).classList.toggle("hidden", s !== name);
   if (stage) name === "lobby" ? stage.start() : stage.stop();
@@ -372,7 +374,7 @@ class NetLobby {
     this.ws = new WebSocket(`${base}/api/lobby/${code}/ws?${q}`);
     this.ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      if (m.t === "lobby") this.joined = true;
+      if (m.t === "lobby" && !this.joined) { this.joined = true; this.send({ t: "carcfg", ...carPrefs() }); }
       if (m.t === "error" && !this.joined) this.lastError = m.msg;
       handleServerMsg(m);
     };
@@ -380,6 +382,7 @@ class NetLobby {
       if (transport !== this) return;
       transport = null;
       stopGame();
+      if (raceActive()) stopRace();
       if (!leaving) {
         const why = this.lastError;
         toast(why ? "❌ " + why : "Verbindung zur Lobby getrennt", 4000);
@@ -428,6 +431,7 @@ function leaveLobby() {
   if (transport) transport.close();
   transport = null;
   stopGame();
+  stopRace();
   history.replaceState(null, "", location.pathname);
   show("menu");
 }
@@ -506,13 +510,85 @@ function renderLobby(L) {
     b.classList.toggle("on", b.dataset.v === (L.mode || "duell"));
     b.disabled = !isHost || L.matchmade || L.phase !== "lobby";
   }
-  renderMapCards($("lobbyMaps"), L.map, (id) => transport.send({ t: "map", map: id }), !isHost || L.matchmade || L.phase !== "lobby");
+  const raceMode = L.mode === "race";
+  $("lobbyFight").classList.toggle("hidden", raceMode);
+  $("lobbyRace").classList.toggle("hidden", !raceMode);
+  document.querySelector("#lobby .teams").classList.toggle("race-teams", raceMode);
+  if (raceMode) {
+    const lockT = !isHost || L.phase !== "lobby";
+    const key = (L.track || DEFAULT_TRACK) + lockT;
+    if ($("lobbyTracks")._k !== key) { $("lobbyTracks")._k = key; renderTrackCards($("lobbyTracks"), L.track || DEFAULT_TRACK, (id) => transport.send({ t: "track", track: id }), lockT); }
+    if (!$("lobbyCar")._built) { $("lobbyCar")._built = true; drawLobbyCar(); }
+  } else renderMapCards($("lobbyMaps"), L.map, (id) => transport.send({ t: "map", map: id }), !isHost || L.matchmade || L.phase !== "lobby");
+  $("btnStart").textContent = raceMode ? "🏁 Rennen starten" : "▶ Spiel starten";
   $("countdown").textContent = L.phase === "countdown" ? `Start in ${L.countdown}…` : L.phase === "game" ? "Spiel läuft…" : "";
   $("btnStart").disabled = L.phase !== "lobby";
   $("waitHost").textContent = L.matchmade
     ? L.players.length < 2 ? "Warte auf deinen Gegner…" : "Duell startet gleich…"
     : "Warte bis der Host startet…";
 }
+
+function drawLobbyCar() {
+  renderCarPicker($("lobbyCar"), carPrefs(), (p) => {
+    setCarPrefs(p);
+    if (transport && !transport.local) transport.send({ t: "carcfg", ...p });
+    drawLobbyCar();
+  });
+}
+
+// ---------------- Autorennen (gegen Bots) ----------------
+const raceCfg = { track: DEFAULT_TRACK, bots: 5, level: "mittel", laps: 3 };
+function raceSeg(id, key, num) {
+  $(id).addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    for (const x of $(id).children) x.classList.toggle("on", x === b);
+    raceCfg[key] = num ? Number(b.dataset.v) : b.dataset.v;
+  });
+}
+raceSeg("rsBots", "bots", true);
+raceSeg("rsLevel", "level");
+raceSeg("rsLaps", "laps", true);
+function drawRaceSetup() {
+  const pick = (id) => { raceCfg.track = id; renderTrackCards($("rsTracks"), raceCfg.track, pick); };
+  renderTrackCards($("rsTracks"), raceCfg.track, pick);
+  const car = () => renderCarPicker($("rsCar"), carPrefs(), (p) => { setCarPrefs(p); car(); });
+  car();
+}
+$("btnRace").onclick = () => { show("raceSetup"); drawRaceSetup(); };
+$("btnRsStart").onclick = () => {
+  ensureAudio();
+  const me = carPrefs();
+  const skill = { leicht: 0.3, mittel: 0.6, schwer: 0.92 }[raceCfg.level];
+  const names = ["Blitz", "Rakete", "Turbo", "Falke", "Viper", "Kobra", "Tornado", "Komet"];
+  const models = ["sport", "muscle", "rally", "formel"];
+  const roster = [];
+  for (let i = 0; i < raceCfg.bots; i++) {
+    roster.push({ id: "bot" + i, name: "🤖 " + names[i % names.length], bot: true, skill: Math.min(0.98, skill + (Math.random() - 0.5) * 0.15), car: models[(i + 1) % 4], color: (me.color + 1 + i) % 10 });
+  }
+  // Startplatz: in der Mitte des Feldes
+  roster.splice(Math.floor(raceCfg.bots / 2), 0, { id: profile.id, name: myName(), car: me.car, color: me.color });
+  if (transport) transport.close();
+  transport = new LocalRace(raceCfg.track, roster, raceCfg.laps, handleServerMsg);
+  transport.start();
+};
+
+initRace({
+  $, show, toast, sfx, api, applyAccount, profile, isTouch,
+  transport: () => transport,
+  isLocal: () => !!(transport && transport.local),
+  audio: () => { ensureAudio(); return actx; },
+  feed: (t) => toast(t, 1800),
+  coinsTotal: (total) => { if (account.acc && total != null) { account.acc.coins = total; account.bonus = 0; showCoins(); } },
+  leave: () => {
+    if (transport && transport.local) { transport.close(); transport = null; stopRace(); show("raceSetup"); }
+    else leaveLobby();
+  },
+  afterEnd: () => {
+    if (transport && transport.local) { transport.close(); transport = null; stopRace(); show("raceSetup"); drawRaceSetup(); }
+    else { stopRace(); show("lobby"); }
+  },
+});
 
 // ---------------- 1v1 Schnellsuche ----------------
 let queueWs = null, queueTimer = null;
@@ -594,16 +670,22 @@ function handleServerMsg(m) {
       if (game) for (const p of m.players) game.names.set(p.id, { ...(game.names.get(p.id) || {}), ...p });
       break;
     case "start":
-      startGame(m);
+      if (m.mode === "race") { stopGame(); startRace(m); }
+      else startGame(m);
+      break;
+    case "rsnap":
+      raceSnap(m);
       break;
     case "snap":
       if (game) onSnap(m);
       break;
     case "end":
-      onEnd(m);
+      if (m.mode === "race") raceEnd(m);
+      else onEnd(m);
       break;
     case "toLobby":
       stopGame();
+      if (raceActive()) { stopRace(); $("rEnd").classList.add("hidden"); }
       if (transport && !transport.local) show("lobby");
       break;
     case "chat": {

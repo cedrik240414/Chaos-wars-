@@ -5,6 +5,8 @@ import { cleanSkin, cleanCamo } from "../public/js/skins.js";
 import STATIC, { VERSION } from "./static-assets.js";
 import { Accounts, ownsItem, accountId } from "./accounts.js";
 import { REWARDS } from "../public/js/shop.js";
+import { createRace, raceStep, raceSnapshot, raceResults, applyCarState, removeRacer, cleanTrack, DEFAULT_TRACK, raceCoins } from "../public/js/racesim.js";
+const CAR_IDS = ["sport", "muscle", "rally", "formel"];
 export { Accounts };
 
 const accounts = (env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName("global"));
@@ -127,6 +129,8 @@ export class Lobby {
     this.mapId = DEFAULT_MAP;
     this.randomTeams = false;
     this.mode = "duell";
+    this.trackId = DEFAULT_TRACK;
+    this.race = null;
     this.phase = "lobby"; // lobby | countdown | game | end
     this.game = null;
     this.timer = null;
@@ -206,7 +210,7 @@ export class Lobby {
     server.addEventListener("error", bye);
 
     this.broadcastLobby();
-    if (this.game) {
+    if (this.game || (this.race && this.race.cars.has(id))) {
       server.send(JSON.stringify(this.startMsg()));
     }
     if (this.matchmade && this.phase === "lobby" && this.humanCount() === 2) this.startCountdown();
@@ -230,12 +234,13 @@ export class Lobby {
       hostId: this.hostId,
       map: this.mapId,
       mode: this.mode,
+      track: this.trackId,
       randomTeams: this.randomTeams,
       phase: this.phase,
       matchmade: this.matchmade,
       countdown: this.countdown,
-      ranked: this.isRanked(),
-      players: [...this.members.values()].map((m) => ({ id: m.id, name: m.name, team: m.team, bot: m.bot, skin: m.skin, camo: m.camo, w: m.loadout ? m.loadout[0] : "ar" })),
+      ranked: this.mode !== "race" && this.isRanked(),
+      players: [...this.members.values()].map((m) => ({ id: m.id, name: m.name, team: m.team, bot: m.bot, skin: m.skin, camo: m.camo, w: m.loadout ? m.loadout[0] : "ar", car: m.car, color: m.color })),
     };
   }
 
@@ -268,6 +273,19 @@ export class Lobby {
     const isHost = mem.id === this.hostId;
 
     switch (msg.t) {
+      case "car":
+        if (this.race && this.phase === "game") applyCarState(this.race, mem.id, msg);
+        break;
+      case "carcfg":
+        if (CAR_IDS.includes(msg.car)) mem.car = msg.car;
+        if (Number.isInteger(msg.color) && msg.color >= 0 && msg.color < 10) mem.color = msg.color;
+        this.broadcastLobby();
+        break;
+      case "track":
+        if (!isHost || this.phase !== "lobby") return;
+        this.trackId = cleanTrack(msg.track);
+        this.broadcastLobby();
+        break;
       case "input":
         if (this.game && this.phase === "game") setInput(this.game, mem.id, msg);
         break;
@@ -320,6 +338,7 @@ export class Lobby {
         this.members.set(bid, {
           id: bid, name: "🤖 " + names[this.botCounter % names.length] + (lvl === "schwer" ? "+" : ""),
           team, bot: true, ws: null, skill, skin: cleanSkin(null, true), camo: cleanCamo(null, true),
+          car: CAR_IDS[Math.floor(Math.random() * 4)], color: Math.floor(Math.random() * 10),
         });
         this.broadcastLobby();
         break;
@@ -344,6 +363,7 @@ export class Lobby {
           ws.send(JSON.stringify({ t: "error", msg: "Mindestens 2 Spieler (oder Bots) nötig" }));
           return;
         }
+        if (this.mode === "race") { this.startCountdown(); break; }
         if (this.randomTeams) this.shuffleTeams();
         {
           const c = [0, 0];
@@ -404,6 +424,10 @@ export class Lobby {
   }
 
   startMsg() {
+    if (this.race) {
+      return { t: "start", mode: "race", track: this.race.trackId, laps: this.race.laps,
+        players: [...this.race.cars.values()].map((c) => ({ id: c.id, name: c.name, bot: c.bot, car: c.model, color: c.color })) };
+    }
     return {
       t: "start",
       map: this.mapId,
@@ -414,6 +438,18 @@ export class Lobby {
   }
 
   startGame() {
+    if (this.mode === "race") {
+      this.ranked = false;
+      this.phase = "game";
+      this.game = null;
+      const list = [...this.members.values()].sort(() => Math.random() - 0.5);
+      this.race = createRace(this.trackId, list.map((m, k) => ({ id: m.id, name: m.name, bot: m.bot, skill: m.skill, car: m.car || "sport", color: m.color ?? k })), 3);
+      this.broadcast(this.startMsg());
+      this.broadcastLobby();
+      this.clearTimer();
+      this.timer = setInterval(() => this.raceTick(), TICK_MS);
+      return;
+    }
     this.ranked = this.isRanked();
     this.phase = "game";
     this.game = createGame(this.mapId, [...this.members.values()].map((m) => ({
@@ -423,6 +459,39 @@ export class Lobby {
     this.broadcastLobby();
     this.clearTimer();
     this.timer = setInterval(() => this.tick(), TICK_MS);
+  }
+
+  raceTick() {
+    const r = this.race;
+    if (!r) return;
+    raceStep(r, TICK_MS / 1000);
+    this.broadcast(raceSnapshot(r));
+    if (r.over) this.endRace();
+  }
+
+  async endRace() {
+    this.clearTimer();
+    this.phase = "end";
+    const res = raceResults(this.race);
+    const bots = res.some((p) => p.bot);
+    let coins = null;
+    try {
+      const awards = [], earned = {};
+      for (const p of res) {
+        const mem = this.members.get(p.id);
+        if (p.bot || !mem || !mem.lower) continue;
+        const n = raceCoins(p.place, bots);
+        earned[p.id] = n;
+        awards.push({ lower: mem.lower, coins: n });
+      }
+      const r = await accounts(this.env).fetch("https://acc/award", { method: "POST", body: JSON.stringify({ awards }) });
+      const totals = await r.json();
+      coins = {};
+      for (const id in earned) coins[id] = { earned: earned[id], total: totals[id] };
+    } catch {}
+    this.broadcast({ t: "end", mode: "race", results: res, coins });
+    this.broadcastLobby();
+    this.timer = setTimeout(() => this.stopGame(), 12000);
   }
 
   tick() {
@@ -483,6 +552,7 @@ export class Lobby {
   stopGame() {
     this.clearTimer();
     this.game = null;
+    this.race = null;
     this.phase = "lobby";
     this.countdown = 0;
     this.broadcast({ t: "toLobby" });
@@ -502,12 +572,14 @@ export class Lobby {
     mem.ws = null;
     this.members.delete(mem.id);
     if (this.game) removePlayer(this.game, mem.id);
+    if (this.race) removeRacer(this.race, mem.id);
     const humans = [...this.members.values()].filter((m) => !m.bot);
     if (humans.length === 0) {
       // Niemand mehr da: alles aufräumen
       this.clearTimer();
       this.members.clear();
       this.game = null;
+      this.race = null;
       this.phase = "lobby";
       this.hostId = null;
       return;
