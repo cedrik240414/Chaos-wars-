@@ -44,9 +44,44 @@ export const WEAPONS = {
   medkit: { name: "Medikit", short: "+", slot: 3, util: true, count: 2, cd: 1.2, heal: 60, speedMul: 1, zoom: 1 },
 };
 export const SLOT_NAMES = ["Hauptwaffe", "Zweitwaffe", "Nahkampf", "Extra"];
+// Weitere Grundwaffen mit eigenen 3D-Modellen
+const NEW_BASES = {
+  bullpup: { name: "Bullpup-Gewehr", short: "AR", slot: 0, auto: true, dmg: 20, cd: 0.088, mag: 30, reload: 2.3, speed: 1750, life: 0.75,
+    spread: 0.042, ads: 0.007, bloom: 0.011, moveSpread: 0.038, falloff: [560, 1120, 0.65], speedMul: 0.98, pellets: 1, zoom: 1.45 },
+  carbine: { name: "Karabiner", short: "DMR", slot: 0, auto: false, dmg: 34, cd: 0.22, mag: 15, reload: 2.0, speed: 2200, life: 0.85,
+    spread: 0.05, ads: 0.005, bloom: 0.02, moveSpread: 0.045, falloff: [700, 1400, 0.75], speedMul: 0.96, pellets: 1, zoom: 1.6 },
+  battle: { name: "Kampfgewehr", short: "AR", slot: 0, auto: true, dmg: 30, cd: 0.12, mag: 20, reload: 2.5, speed: 2000, life: 0.85,
+    spread: 0.055, ads: 0.01, bloom: 0.02, moveSpread: 0.05, falloff: [650, 1300, 0.7], speedMul: 0.92, pellets: 1, zoom: 1.45 },
+  autoshotgun: { name: "Automatik-Schrotflinte", short: "SG", slot: 0, auto: true, dmg: 11, cd: 0.26, mag: 10, reload: 2.8, speed: 1300, life: 0.34,
+    spread: 0.13, ads: 0.09, bloom: 0.01, moveSpread: 0.02, falloff: [140, 340, 0.3], speedMul: 0.95, pellets: 7, zoom: 1.15 },
+  antimat: { name: "Anti-Material-Gewehr", short: "SR", slot: 0, auto: false, dmg: 150, cd: 1.9, mag: 4, reload: 3.4, speed: 4200, life: 1.0,
+    spread: 0.14, ads: 0.0, bloom: 0.06, moveSpread: 0.1, falloff: [9999, 9999, 1], speedMul: 0.82, pellets: 1, zoom: 5 },
+  pdw: { name: "PDW", short: "MP", slot: 0, auto: true, dmg: 15, cd: 0.058, mag: 40, reload: 1.9, speed: 1450, life: 0.5,
+    spread: 0.055, ads: 0.022, bloom: 0.007, moveSpread: 0.012, falloff: [260, 600, 0.5], speedMul: 1.06, pellets: 1, zoom: 1.25 },
+  mpistol: { name: "Automatikpistole", short: "P", slot: 1, auto: true, dmg: 14, cd: 0.07, mag: 20, reload: 1.6, speed: 1300, life: 0.45,
+    spread: 0.06, ads: 0.03, bloom: 0.01, moveSpread: 0.02, falloff: [220, 520, 0.5], speedMul: 1.0, pellets: 1, zoom: 1.15 },
+  magnum: { name: "Großkaliber-Pistole", short: "P", slot: 1, auto: false, dmg: 55, cd: 0.45, mag: 7, reload: 1.9, speed: 1900, life: 0.7,
+    spread: 0.04, ads: 0.006, bloom: 0.05, moveSpread: 0.035, falloff: [480, 950, 0.7], speedMul: 0.99, pellets: 1, zoom: 1.3 },
+  sawedoff: { name: "Abgesägte Schrotflinte", short: "SG", slot: 1, auto: false, dmg: 14, cd: 0.35, mag: 2, reload: 1.8, speed: 1200, life: 0.28,
+    spread: 0.16, ads: 0.12, bloom: 0, moveSpread: 0.02, falloff: [120, 280, 0.3], speedMul: 1.0, pellets: 9, zoom: 1.1 },
+  sword: { name: "Schwert", short: "SW", slot: 2, melee: true, dmg: 70, cd: 0.75, range: 100, speedMul: 1.08, zoom: 1 },
+  hammer: { name: "Vorschlaghammer", short: "VH", slot: 2, melee: true, dmg: 100, cd: 1.25, range: 92, speedMul: 0.98, zoom: 1 },
+  baton: { name: "Schlagstock", short: "SS", slot: 2, melee: true, dmg: 40, cd: 0.4, range: 80, speedMul: 1.18, zoom: 1 },
+  impact: { name: "Aufschlaggranate", short: "AG", slot: 3, util: true, count: 2, cd: 1.0, radius: 140, dmg: 85, fuse: 0.35, speedMul: 1, zoom: 1 },
+  bandage: { name: "Verband", short: "V", slot: 3, util: true, count: 4, cd: 0.9, heal: 30, speedMul: 1, zoom: 1 },
+};
+
 // ---------- Waffen-Varianten: 50 pro Inventarplatz ----------
 // Jede Variante basiert auf einem Grundmodell, hat einen eigenen Namen und leicht andere Werte.
 for (const id in WEAPONS) { WEAPONS[id].base = id; WEAPONS[id].tier = 0; }
+for (const id in NEW_BASES) { WEAPONS[id] = { ...NEW_BASES[id], base: id, tier: 1 }; }
+const MELEE_KINDS = {
+  knife: ["Kampfmesser", "Bajonett", "Karambit", "Machete", "Dolch", "Klappmesser"],
+  axe: ["Kriegsbeil", "Tomahawk", "Spaten", "Brecheisen", "Feueraxt", "Hammer"],
+  sword: ["Schwert", "Säbel", "Langschwert", "Krummsäbel"],
+  hammer: ["Vorschlaghammer", "Kriegshammer", "Streitkolben"],
+  baton: ["Schlagstock", "Teleskopstab", "Tonfa"],
+};
 const SERIES = ["Falke", "Wolf", "Adler", "Luchs", "Kobra", "Viper", "Bison", "Puma", "Jaguar", "Fuchs", "Orkan", "Taifun", "Habicht",
   "Bussard", "Greif", "Lanze", "Speer", "Titan", "Atlas", "Nova", "Zenit", "Phantom", "Schatten", "Polar", "Granit", "Onyx", "Kobalt",
   "Chrom", "Rubin", "Saphir", "Jade", "Obsidian", "Echo", "Delta", "Sierra", "Tango", "Bravo", "Kilo", "Oscar", "Rapier", "Mamba",
@@ -71,17 +106,17 @@ function applyTrait(w, t) {
     else if (w[k] !== undefined) w[k] = w[k] * t[k];
   }
 }
-function makeVariants(slotBases, total) {
+function makeVariants(slotBases, total, tierAdd = 0) {
   const ids = [...slotBases];
   let n = 0;
   while (ids.length < total) {
     const base = slotBases[n % slotBases.length];
     const b = WEAPONS[base];
-    const tier = 1 + Math.floor(n / slotBases.length / 2); // höhere Stufe = etwas stärker und teurer
+    const tier = 1 + tierAdd + Math.floor(n / slotBases.length / 2); // höhere Stufe = etwas stärker und teurer
     const w = { ...b, base, tier };
     const name = SERIES[n % SERIES.length];
     if (b.melee) {
-      const kinds = base === "knife" ? ["Kampfmesser", "Bajonett", "Karambit", "Machete", "Dolch", "Klappmesser"] : ["Kriegsbeil", "Tomahawk", "Spaten", "Brecheisen", "Feueraxt", "Hammer"];
+      const kinds = MELEE_KINDS[base] || [b.name];
       w.name = `${kinds[n % kinds.length]} ${name}`;
       const f = 1 + ((n * 37) % 11 - 5) / 50;
       w.dmg = Math.round(b.dmg * f * (1 + tier * 0.01));
@@ -89,15 +124,15 @@ function makeVariants(slotBases, total) {
       w.range = Math.round(b.range * (1 + ((n * 13) % 7 - 3) / 40));
       w.speedMul = Math.round((b.speedMul + ((n * 7) % 5 - 2) / 100) * 100) / 100;
     } else if (b.util) {
-      if (base === "grenade") {
-        const kinds = ["Splittergranate", "Sprenggranate", "Handgranate", "Stielgranate", "Gewehrgranate"];
+      if (b.radius) {
+        const kinds = base === "impact" ? ["Aufschlaggranate", "Kontaktgranate"] : ["Splittergranate", "Sprenggranate", "Handgranate", "Stielgranate", "Gewehrgranate"];
         w.name = `${kinds[n % kinds.length]} ${name}`;
         w.radius = Math.round(b.radius * (0.85 + ((n * 17) % 7) / 20));
         w.dmg = Math.round(b.dmg * (1.12 - ((n * 17) % 7) / 30));
         w.fuse = Math.round((1.1 + ((n * 5) % 6) / 10) * 10) / 10;
         w.count = 2 + (tier >= 6 && n % 3 === 0 ? 1 : 0);
       } else {
-        const kinds = ["Verbandspack", "Sanitätstasche", "Erste-Hilfe-Set", "Notfallkit", "Feldlazarett"];
+        const kinds = base === "bandage" ? ["Verband", "Druckverband", "Wundpflaster"] : ["Verbandspack", "Sanitätstasche", "Erste-Hilfe-Set", "Notfallkit", "Feldlazarett"];
         w.name = `${kinds[n % kinds.length]} ${name}`;
         w.heal = Math.round(b.heal * (0.85 + ((n * 11) % 7) / 20));
         w.count = 2 + (tier >= 6 && n % 3 === 0 ? 1 : 0);
@@ -118,8 +153,15 @@ function makeVariants(slotBases, total) {
   }
   return ids;
 }
-export const PRIMARIES = makeVariants(["ar", "smg", "shotgun", "sniper", "lmg", "dmr"], 50);
-export const SLOT_CHOICES = [PRIMARIES, makeVariants(["pistol", "revolver"], 50), makeVariants(["knife", "axe"], 50), makeVariants(["grenade", "medkit"], 50)];
+// erst die bisherigen 50 (IDs bleiben gleich, gekaufte Waffen bleiben erhalten), dann die neuen Modelle mit je 4 Varianten
+const more = (bases) => makeVariants(bases, bases.length * 5, 2);
+export const PRIMARIES = [...makeVariants(["ar", "smg", "shotgun", "sniper", "lmg", "dmr"], 50), ...more(["bullpup", "carbine", "battle", "autoshotgun", "antimat", "pdw"])];
+export const SLOT_CHOICES = [
+  PRIMARIES,
+  [...makeVariants(["pistol", "revolver"], 50), ...more(["mpistol", "magnum", "sawedoff"])],
+  [...makeVariants(["knife", "axe"], 50), ...more(["sword", "hammer", "baton"])],
+  [...makeVariants(["grenade", "medkit"], 50), ...more(["impact", "bandage"])],
+];
 export const WEAPON_IDS = Object.keys(WEAPONS);
 export function cleanLoadout(lo, bot) {
   const pick = (i) => SLOT_CHOICES[i][(Math.random() * SLOT_CHOICES[i].length) | 0];
@@ -420,7 +462,7 @@ function botThink(g, p, dt) {
     if (prim.short === "SR" && best < 200) p.input.w = 1;
     p.input.z = p.input.w === 0 && (prim.short === "SR" || prim.short === "AR") && best > 300;
     const util = p.weapons[3];
-    if (WEAPONS[util].base === "grenade" && p.ammo[util] > 0 && best > 220 && best < 520 && (ai.nade || Math.random() < 0.01)) {
+    if (WEAPONS[util].radius && p.ammo[util] > 0 && best > 220 && best < 520 && (ai.nade || Math.random() < 0.01)) {
       ai.nade = (ai.nade || 0) + 1;
       p.input.w = 3;
       if (ai.nade > 12) ai.nade = 0;
@@ -439,7 +481,7 @@ function botThink(g, p, dt) {
     p.input.s = false;
     p.input.z = false;
     p.input.w = 0;
-    if (WEAPONS[p.weapons[3]].base === "medkit" && p.ammo[p.weapons[3]] > 0 && p.hp < 45) { p.input.w = 3; p.input.s = !p.prevS; }
+    if (WEAPONS[p.weapons[3]].heal && p.ammo[p.weapons[3]] > 0 && p.hp < 45) { p.input.w = 3; p.input.s = !p.prevS; }
   }
   // stecken geblieben? springen
   if (ai.lx !== undefined && Math.hypot(p.x - ai.lx, p.y - ai.ly) < 0.5 && (mx || my)) p.input.j = true;
@@ -505,7 +547,7 @@ function fire(g, p, wid) {
   }
   if (w.util) {
     p.ammo[wid]--;
-    if (w.base === "medkit") {
+    if (w.heal) {
       p.hp = Math.min(C.HP, p.hp + w.heal);
       g.events.push({ k: "heal", id: p.id });
     } else {
@@ -625,7 +667,7 @@ export function step(g, dt) {
     }
     const trigger = inp.s && (w.auto || w.melee || !p.prevS);
     if (trigger && p.cd <= 0 && p.switchT <= 0 && p.reload <= 0 && (w.melee || p.ammo[wid] > 0)) {
-      if (w.util && w.base === "medkit" && p.hp >= C.HP) { p.prevS = inp.s; continue; }
+      if (w.util && w.heal && p.hp >= C.HP) { p.prevS = inp.s; continue; }
       p.cd = w.cd;
       fire(g, p, wid);
     }

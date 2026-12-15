@@ -3,6 +3,8 @@ export const PRICES = {
   ar: 0, pistol: 0, knife: 0, grenade: 0,
   smg: 250, shotgun: 300, dmr: 450, sniper: 500, lmg: 600,
   revolver: 200, axe: 150, medkit: 150,
+  bullpup: 350, carbine: 300, battle: 550, autoshotgun: 650, antimat: 900, pdw: 400,
+  mpistol: 300, magnum: 400, sawedoff: 350, sword: 300, hammer: 350, baton: 100, impact: 200, bandage: 100,
   // Skins
   "skin:wald": 0, "skin:wueste": 150, "skin:urban": 200, "skin:schnee": 250, "skin:multicam": 400, "skin:spezial": 600,
   // Waffen-Tarnungen

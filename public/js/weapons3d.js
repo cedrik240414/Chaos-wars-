@@ -201,6 +201,178 @@ export function buildWeapon(id, camo = "standard") {
       muzzle.set(0, 0, -5);
       break;
     }
+    case "bullpup": {
+      // Magazin hinter dem Griff, kompakter langer Körper, Tragegriff-Optik
+      box(g, 4.6, 7, 30, m.olive, 0, 0, 2); // Gehäuse
+      box(g, 4.2, 4, 10, m.olive, 0, 0.6, -17); // Vorderteil
+      cyl(g, 0.8, 0.8, 12, m.steel, 0, 0.8, -28);
+      box(g, 2, 2, 3, m.dark, 0, 0.8, -35);
+      box(g, 3.6, 10, 4.4, m.poly, 0, -7, 10, 0.12); // Magazin hinten
+      box(g, 3, 7, 3.4, m.poly, 0, -6, -6, -0.25); // Griff vorne
+      box(g, 3.8, 3, 6, m.olive, 0, -4.5, -10); // Abzugsschutz
+      box(g, 4, 8, 3, m.poly, 0, -1, 17.5); // Schaftkappe
+      box(g, 2.4, 3, 12, m.dark, 0, 5, -4); // Optik-Träger
+      cyl(g, 1.8, 1.8, 9, m.dark, 0, 6.8, -4); // Optik
+      cyl(g, 1.7, 1.7, 0.3, m.glass, 0, 6.8, -8.6);
+      sightY = 6.8; muzzle.set(0, 0.8, -37);
+      break;
+    }
+    case "carbine": {
+      // klassischer Karabiner mit Holzschaft
+      box(g, 3.6, 4.4, 16, m.steel, 0, 0.6, -2);
+      cyl(g, 0.8, 0.8, 30, m.steel, 0, 1.2, -24);
+      box(g, 3.8, 4.6, 34, m.wood, 0, -0.6, -8); // Holzvorderschaft
+      box(g, 3.6, 5, 16, m.wood, 0, -1.8, 15, -0.14); // Kolben
+      box(g, 3.8, 7, 2, m.dark, 0, -3, 23, -0.14);
+      box(g, 2.8, 6, 3, m.dark, 0, -4.5, -3, 0.1); // kurzes Magazin
+      box(g, 0.6, 2.4, 0.8, m.steel, 0, 3.3, -36); // Korn
+      box(g, 2, 1.6, 1.4, m.steel, 0, 3.2, 1); // Kimme
+      cyl(g, 0.5, 0.5, 4, m.chrome, 2.8, 1.8, 3, 8, "x"); // Spannhebel
+      sightY = 3.8; muzzle.set(0, 1.2, -39);
+      break;
+    }
+    case "battle": {
+      // schweres Kampfgewehr mit großem Magazin und Zweibein
+      box(g, 4.6, 6, 24, m.steel, 0, 0, -2);
+      box(g, 5, 5.4, 18, m.tan, 0, 0, -21); // Handschutz
+      for (let i = 0; i < 5; i++) box(g, 5.2, 0.6, 1.2, m.dark, 0, 3, -14 - i * 3);
+      cyl(g, 0.95, 0.95, 14, m.steel, 0, 0.6, -36);
+      box(g, 2.4, 2.4, 4, m.dark, 0, 0.6, -44); // Feuerdämpfer
+      box(g, 3.6, 10, 5, m.poly, 0, -7, -8, 0.12); // Magazin
+      box(g, 3, 7, 3.4, m.poly, 0, -5, 5, -0.28);
+      box(g, 4, 6, 14, m.tan, 0, -1, 16); // Schaft
+      box(g, 3.4, 3.6, 7, m.dark, 0, 4.6, -3); // Optik
+      cyl(g, 1.6, 1.6, 0.3, m.glass, 0, 4.8, -6.7);
+      cyl(g, 0.45, 0.45, 9, m.dark, 1.6, -5, -26, 6, "y");
+      cyl(g, 0.45, 0.45, 9, m.dark, -1.6, -5, -26, 6, "y");
+      sightY = 4.8; muzzle.set(0, 0.6, -46);
+      break;
+    }
+    case "autoshotgun": {
+      // Automatik-Schrotflinte mit Trommelmagazin
+      box(g, 4.4, 6, 20, m.dark, 0, 0, -2);
+      cyl(g, 1.3, 1.3, 22, m.steel, 0, 1.4, -22);
+      box(g, 4.6, 4.6, 14, m.poly, 0, -0.6, -18);
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 4, 18), m.poly);
+      drum.rotation.z = Math.PI / 2; drum.position.set(0, -7, -6); g.add(drum); // Trommel
+      box(g, 3, 7, 3.4, m.poly, 0, -5.5, 6, -0.3);
+      box(g, 3.8, 5, 14, m.poly, 0, -1, 15);
+      box(g, 4, 7, 2, m.dark, 0, -1.6, 22);
+      box(g, 2.6, 1.4, 1.4, m.red, 0, 3.4, -31); // Leuchtkorn
+      sightY = 3.8; muzzle.set(0, 1.4, -34);
+      break;
+    }
+    case "antimat": {
+      // großes Anti-Material-Gewehr mit Mündungsbremse
+      box(g, 5, 6, 30, m.dark, 0, 0, 0);
+      cyl(g, 1.4, 1.2, 50, m.steel, 0, 0.8, -40);
+      box(g, 5, 3.4, 7, m.steel, 0, 0.8, -67); // Mündungsbremse
+      box(g, 5.4, 1, 6, m.dark, 0, 0.8, -67);
+      cyl(g, 3, 3, 24, m.dark, 0, 8, -2); // großes Zielfernrohr
+      cyl(g, 4, 3, 6, m.dark, 0, 8, -16);
+      cyl(g, 3.6, 3, 4, m.dark, 0, 8, 12);
+      cyl(g, 3.6, 3.6, 0.3, m.glass, 0, 8, -19.2);
+      box(g, 2, 4, 2.4, m.dark, 0, 4.5, -8); box(g, 2, 4, 2.4, m.dark, 0, 4.5, 5);
+      box(g, 4, 12, 5, m.dark, 0, -8, -6); // Magazin
+      box(g, 3.2, 8, 3.8, m.poly, 0, -6.5, 8, -0.3);
+      box(g, 4.4, 8, 18, m.poly, 0, -1.5, 22); // Schaft
+      box(g, 4.6, 10, 2.4, m.dark, 0, -2, 31);
+      cyl(g, 0.7, 0.7, 12, m.dark, 2, -6, -32, 6, "y"); // Zweibein
+      cyl(g, 0.7, 0.7, 12, m.dark, -2, -6, -32, 6, "y");
+      sightY = 8; muzzle.set(0, 0.8, -71);
+      break;
+    }
+    case "pdw": {
+      // sehr kompakte PDW mit Magazin im Griff-Bereich oben
+      box(g, 4.6, 7, 20, m.poly, 0, 0, -2);
+      box(g, 3.6, 1.4, 16, m.dark, 0, 4.2, -4); // Magazin oben
+      cyl(g, 0.8, 0.8, 6, m.steel, 0, 0.6, -15);
+      box(g, 3, 7, 3.4, m.poly, 0, -6, 1, -0.2);
+      box(g, 3, 5, 3, m.poly, 0, -5, -8); // vorderer Griff
+      box(g, 4, 6, 3, m.poly, 0, -0.5, 9.5); // Schaftkappe
+      box(g, 3, 2.6, 4, m.dark, 0, 6.4, -2); // Rotpunkt
+      box(g, 2.2, 2, 0.3, m.glass, 0, 6.8, -4.1);
+      sightY = 6.8; muzzle.set(0, 0.6, -18.5);
+      break;
+    }
+    case "mpistol": {
+      // Automatikpistole mit langem Magazin und Mündungskompensator
+      box(g, 3, 3.6, 15, m.dark, 0, 1.6, -5);
+      box(g, 3.2, 3, 4, m.steel, 0, 1.6, -14); // Kompensator
+      box(g, 2.8, 2.2, 11, m.poly, 0, -1, -5);
+      box(g, 2.8, 8, 4, m.poly, 0, -5, 1.5, -0.22);
+      box(g, 2.4, 7, 3, m.dark, 0, -11, 2.8, -0.22); // langes Magazin
+      box(g, 0.8, 2.6, 3.5, m.poly, 0, -2.8, -3.2);
+      box(g, 0.6, 1, 0.8, m.dark, 0, 3.8, -11); box(g, 2.2, 1, 0.8, m.dark, 0, 3.8, 2);
+      sightY = 4.3; muzzle.set(0, 1.6, -16.5);
+      break;
+    }
+    case "magnum": {
+      // große, kantige Pistole
+      box(g, 3.6, 4.6, 20, m.chrome, 0, 1.8, -6); // Schlitten
+      box(g, 3.4, 1.2, 17, m.chrome, 0, 4.6, -6); // Schiene
+      for (let i = 0; i < 6; i++) box(g, 3.7, 3, 0.4, m.steel, 0, 2, 0.5 + i * 0.8);
+      box(g, 3.4, 2.6, 14, m.steel, 0, -1.2, -6);
+      box(g, 3.2, 9, 4.6, m.dark, 0, -5.6, 2, -0.2); // Griff
+      box(g, 0.9, 3, 4, m.steel, 0, -3, -3.5);
+      box(g, 0.7, 1.4, 0.8, m.dark, 0, 5.6, -15); box(g, 2.4, 1.2, 0.8, m.dark, 0, 5.5, 2.5);
+      sightY = 6; muzzle.set(0, 1.8, -16.5);
+      break;
+    }
+    case "sawedoff": {
+      // abgesägte Doppelflinte
+      cyl(g, 1.3, 1.3, 16, m.steel, 0.9, 1.4, -12);
+      cyl(g, 1.3, 1.3, 16, m.steel, -0.9, 1.4, -12);
+      box(g, 3.6, 3, 9, m.wood, 0, -0.8, -9); // Vorderschaft
+      box(g, 3.4, 4.4, 6, m.steel, 0, 0.8, -1); // Verschluss
+      box(g, 3, 8, 4, m.wood, 0, -4.4, 4, -0.5); // Pistolengriff
+      cyl(g, 0.5, 0.5, 2, m.chrome, 0, 3.6, 1, 6, "x"); // Hähne
+      sightY = 3.6; muzzle.set(0, 1.4, -20.5);
+      break;
+    }
+    case "sword": {
+      box(g, 0.6, 5, 40, m.chrome, 0, 0, -26); // Klinge
+      box(g, 0.7, 1.4, 40, m.steel, 0, 0, -26); // Hohlkehle
+      box(g, 0.6, 2.6, 4, m.chrome, 0, 0, -47.5); // Spitze
+      box(g, 2, 11, 2, m.brass, 0, 0, -5); // Parierstange
+      box(g, 2.6, 2.6, 10, m.dark, 0, 0, 1); // Griff
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(1.8, 10, 8), m.brass);
+      pom.position.set(0, 0, 7); g.add(pom); // Knauf
+      muzzle.set(0, 0, -48);
+      break;
+    }
+    case "hammer": {
+      cyl(g, 1.3, 1.3, 40, m.wood, 0, 0, -8); // Stiel
+      box(g, 7, 17, 8, m.steel, 0, 0, -30); // Kopf (quer zum Stiel)
+      box(g, 2.8, 2.8, 8, m.dark, 0, 0, 10); // Griffband
+      muzzle.set(0, 0, -34);
+      break;
+    }
+    case "baton": {
+      cyl(g, 1.1, 1.3, 30, m.dark, 0, 0, -10);
+      cyl(g, 1.4, 1.4, 9, m.poly, 0, 0, 7); // Griff
+      cyl(g, 0.8, 0.8, 6, m.dark, 0, -3, 4, 6, "y"); // Quergriff (Tonfa)
+      muzzle.set(0, 0, -25);
+      break;
+    }
+    case "impact": {
+      // Aufschlaggranate: Zylinder mit Kontaktzünder
+      cyl(g, 3.6, 3.6, 9, m.olive, 0, 0, 0, 14, "y");
+      cyl(g, 3.8, 3.8, 1.2, m.brass, 0, 3, 0, 14, "y");
+      cyl(g, 1.8, 2.4, 3, m.red, 0, 6, 0, 12, "y"); // Zünderkappe
+      muzzle.set(0, 0, -5);
+      break;
+    }
+    case "bandage": {
+      cyl(g, 4, 4, 6, m.white, 0, 0, -3, 16, "y"); // Rolle
+      box(g, 0.6, 5, 4, m.white, 0, -1, -7.5);
+      box(g, 0.6, 3.4, 1, M.red, 4.05, 0, -3); // rotes Kreuz
+      box(g, 0.6, 1, 3.4, M.red, 4.05, 0, -3);
+      box(g, 0.6, 3.4, 1, M.red, -4.05, 0, -3);
+      box(g, 0.6, 1, 3.4, M.red, -4.05, 0, -3);
+      muzzle.set(0, 0, -8);
+      break;
+    }
     case "medkit": {
       box(g, 12, 9, 6, m.white, 0, 0, -4);
       box(g, 8, 2.2, 6.2, M.red, 0, 0, -4);

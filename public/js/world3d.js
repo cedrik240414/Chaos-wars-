@@ -849,7 +849,7 @@ export class World {
   shoot(wid) {
     const w = WEAPONS[wid] || {};
     if (w.melee || w.util) { this.swing = 1; return; }
-    this.recoil = w.base === "sniper" || w.base === "shotgun" ? 1.6 : w.base === "revolver" ? 1.3 : 1;
+    this.recoil = Math.min(1.9, Math.max(1, 0.7 + (w.dmg * (w.pellets || 1)) / 90));
     this.flashT = 0.045;
     const vm = this.viewModel(wid);
     if (vm) this.flash.position.copy(vm.muzzle).multiplyScalar(0.36).add(vm.group.position);
@@ -895,7 +895,7 @@ export class World {
       vm.group.scale.setScalar(VS);
       this.arms.scale.setScalar(VS);
       const hip = new THREE.Vector3(6.5, -6.8, -15), ads = new THREE.Vector3(0, -vm.sightY * VS, -13);
-      if (w.base === "sniper") ads.z = -6;
+      if ((w.zoom || 1) >= 3) ads.z = -6;
       const pos = hip.lerp(ads, this.adsT);
       pos.x += sway * 0.6 * (1 - this.adsT);
       pos.y += Math.abs(sway) * 0.5 * (1 - this.adsT) - this.reloadAnim * 9 - this.switchAnim * 14;
@@ -909,7 +909,7 @@ export class World {
       }
       if (w.util) vm.group.position.z -= Math.sin(this.swing * Math.PI) * 8;
       // Scharfschützen-Zielfernrohr: Waffe beim vollen Zielen ausblenden
-      vm.group.visible = !(w.base === "sniper" && this.adsT > 0.85);
+      vm.group.visible = !((w.zoom || 1) >= 3 && this.adsT > 0.85);
       this.arms.visible = vm.group.visible && !w.util;
       this.arms.position.copy(vm.group.position);
       this.arms.rotation.copy(vm.group.rotation);

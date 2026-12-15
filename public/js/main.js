@@ -158,7 +158,7 @@ function statBar(label, v) {
 function weaponStats(w) {
   const W = WEAPONS[w];
   if (W.melee) return statBar("Schaden", W.dmg / 100) + statBar("Tempo", 0.55 / W.cd) + statBar("Laufen", (W.speedMul - 0.8) / 0.4);
-  if (W.util) return W.base === "grenade" ? statBar("Schaden", W.dmg / 100) + statBar("Radius", W.radius / 200) + statBar("Anzahl", W.count / 3) : statBar("Heilung", W.heal / 100) + statBar("Anzahl", W.count / 3);
+  if (W.util) return W.radius ? statBar("Schaden", W.dmg / 100) + statBar("Radius", W.radius / 200) + statBar("Anzahl", W.count / 3) : statBar("Heilung", W.heal / 100) + statBar("Anzahl", W.count / 3);
   const dps = (W.dmg * W.pellets) / W.cd;
   return statBar("Schaden", (W.dmg * W.pellets) / 110) + statBar("Feuerrate", 0.066 / W.cd) + statBar("Reichweite", Math.min(1, W.falloff[1] / 1300) * (W.life > 0.5 ? 1 : 0.5)) +
     statBar("Genauigkeit", 1 - W.ads * 8 - W.spread * 2) + statBar("Magazin", W.mag / 32) + statBar("DPS", dps / 340);
@@ -1261,7 +1261,7 @@ function frame(now) {
   // Fadenkreuz & Zielfernrohr
   const W = WEAPONS[curW];
   const ch = $("crosshair");
-  const sniperScope = ads && W.base === "sniper";
+  const sniperScope = ads && (W.zoom || 1) >= 3;
   $("scope").classList.toggle("hidden", !sniperScope);
   ch.classList.toggle("melee", !!(W.melee || W.util));
   ch.style.display = sniperScope || (ads && !W.melee) ? "none" : "";

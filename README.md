@@ -12,11 +12,12 @@ Live: https://chaos-wars.cedrikve.workers.dev
 - Ego-Perspektive in 3D (three.js), Maus/Tastatur und Touch-Steuerung (Handy/Tablet)
 - 11 Karten: **Kleinstadt**, **Hochhaus**, **Duell-Arena** und **Kreuzfeuer** (kompakte Arenen für Duelle), **Hafen**, **Bahnhof**, **Tiefgarage**, **Baustelle**, Lagerhalle, Insel, Arena
 - Springen (Leertaste / ⤒) mit Sprung- und Laufanimationen; über niedrige Mauern, Autos, Zäune und Tische springen
-- Münzen für Kills, gewonnene Runden und Matches – im Shop je 50 Hauptwaffen, Zweitwaffen, Nahkampfwaffen, Extras, Skins und Tarnungen
+- Münzen für Kills, gewonnene Runden und Matches – im Shop 270 Waffen (80 Haupt-, 65 Zweit-, 65 Nahkampfwaffen, 60 Extras), 50 Skins und 50 Tarnungen
 - Lobby als 3D-Bühne: alle Spieler stehen mit Skin und Waffe nebeneinander
 - Inventar mit 4 Plätzen, im Hauptmenü wählbar:
-  Hauptwaffe (Sturmgewehr, MP, Schrotflinte, Präzisionsgewehr, Scharfschützengewehr, Maschinengewehr), Zweitwaffe (Pistole, Revolver),
-  Nahkampf (Messer, Axt), Extra (Granate, Medikit)
+  Hauptwaffe (Sturmgewehr, MP, Schrotflinte, Präzisionsgewehr, Scharfschützengewehr, Maschinengewehr, Bullpup-Gewehr, Karabiner,
+  Kampfgewehr, Automatik-Schrotflinte, Anti-Material-Gewehr, PDW), Zweitwaffe (Pistole, Revolver, Automatikpistole, Großkaliber-Pistole,
+  Abgesägte Schrotflinte), Nahkampf (Messer, Axt, Schwert, Vorschlaghammer, Schlagstock), Extra (Granate, Aufschlaggranate, Medikit, Verband)
 - Realistisches Waffenverhalten: Rückstoß, Streuung beim Laufen, Schadensabfall, Zielen über Visier/Zielfernrohr
 - Skins (Woodland, Wüste, Urban, Arktis, Spezialeinheit, Multicam) und Waffen-Tarnungen
 - Online-Lobbys mit Code/Einladungslink; der Host stellt Teams ein (oder zufällig), wählt die Karte, fügt Bots hinzu
