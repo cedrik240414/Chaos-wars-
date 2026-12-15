@@ -2,6 +2,23 @@
 import { createGame, addPlayer, removePlayer, setInput, step, snapshot, results, cleanLoadout } from "../public/js/sim.js";
 import { MAPS, DEFAULT_MAP } from "../public/js/maps.js";
 import { cleanSkin, cleanCamo } from "../public/js/skins.js";
+import STATIC from "./static-assets.js";
+
+const decoded = new Map();
+function serveStatic(path) {
+  if (path === "/" || path === "") path = "/index.html";
+  const f = STATIC[path];
+  if (!f) return new Response("Nicht gefunden", { status: 404 });
+  let body = decoded.get(path);
+  if (!body) {
+    const bin = atob(f.b);
+    body = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) body[i] = bin.charCodeAt(i);
+    decoded.set(path, body);
+  }
+  const cache = path.startsWith("/vendor/") || path.startsWith("/assets/") ? "public, max-age=86400" : "no-cache";
+  return new Response(body, { headers: { "content-type": f.t, "cache-control": cache } });
+}
 
 const TICK_MS = 50; // 20 Ticks pro Sekunde
 const MAX_PLAYERS = 12;
@@ -67,7 +84,7 @@ export default {
     }
 
     if (path.startsWith("/api/")) return json({ error: "Nicht gefunden" }, 404);
-    return env.ASSETS.fetch(request);
+    return serveStatic(path);
   },
 };
 

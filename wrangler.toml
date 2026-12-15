@@ -2,11 +2,6 @@ name = "chaos-wars"
 main = "src/worker.js"
 compatibility_date = "2025-11-01"
 
-[assets]
-directory = "./public"
-binding = "ASSETS"
-run_worker_first = ["/api/*"]
-
 [[durable_objects.bindings]]
 name = "LOBBY"
 class_name = "Lobby"
