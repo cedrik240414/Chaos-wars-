@@ -443,8 +443,188 @@ const BAUSTELLE = (() => {
   return m;
 })();
 
-export const MAPS = { kleinstadt: KLEINSTADT, hochhaus: HOCHHAUS, duell: DUELL, kreuz: KREUZ, hafen: HAFEN, bahnhof: BAHNHOF, tiefgarage: TIEFGARAGE, baustelle: BAUSTELLE, lagerhalle: LAGERHALLE, insel: INSEL, arena: ARENA };
+// ---------------- Bauernhof ----------------
+const BAUERNHOF = (() => {
+  const W = 3400, H = 2400;
+  const m = {
+    id: "bauernhof", name: "Bauernhof", desc: "Scheunen, Heuballen, Felder und ein Teich – offenes Land mit viel Deckung.",
+    w: W, h: H, ground: "#557a3a",
+    spawns: [{ x: 70, y: 1000, w: 240, h: 400 }, { x: W - 310, y: 1000, w: 240, h: 400 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#557a3a", pattern: "grass" },
+      { type: "rect", x: 400, y: 150, w: 760, h: 460, color: "#8a6a3a", pattern: "field" },
+      { type: "rect", x: W - 1160, y: 150, w: 760, h: 460, color: "#8a6a3a", pattern: "field" },
+      { type: "rect", x: 400, y: 1800, w: 760, h: 460, color: "#b09a3a", pattern: "field" },
+      { type: "rect", x: W - 1160, y: 1800, w: 760, h: 460, color: "#b09a3a", pattern: "field" },
+      { type: "rect", x: 0, y: 1120, w: W, h: 160, color: "#7a6448", pattern: "soil" },
+      { type: "rect", x: 1620, y: 0, w: 160, h: H, color: "#7a6448", pattern: "soil" },
+    ],
+    walls: [], rocks: [], slow: [{ x: W / 2, y: H / 2, r: 170, f: 0.55, kind: "water" }], roofs: [], lights: [],
+  };
+  mirror(m, [
+    [520, 760, 420, 300, "barn"], [1460, 120, 480, 300, "house", true], [1460, 1980, 480, 300, "barn", true],
+    [390, 140, 780, 14, "fence"], [390, 620, 780, 14, "fence"], [390, 1790, 780, 14, "fence"], [390, 2270, 780, 14, "fence"],
+    [1100, 980, 100, 60, "hay"], [1260, 1360, 60, 100, "hay"], [380, 1480, 100, 60, "hay"], [820, 1560, 140, 60, "hay"],
+    [650, 360, 60, 100, "hay"], [900, 1950, 100, 60, "hay"], [1350, 700, 140, 60, "hay"],
+    [1180, 1150, 150, 90, "car"], [260, 1700, 90, 160, "crate"],
+  ]);
+  mirrorRocks(m, [
+    [1060, 760, 70, "silo"], [1430, 1600, 32, "oak"], [300, 450, 34, "oak"], [1300, 470, 30, "oak"], [240, 2020, 34, "oak"],
+    [1480, 1000, 22, "barrel"], [700, 1250, 9, "post"],
+  ]);
+  return m;
+})();
+
+// ---------------- Bergdorf (Winter) ----------------
+const BERGDORF = (() => {
+  const W = 3200, H = 2300;
+  const m = {
+    id: "bergdorf", name: "Bergdorf", desc: "Verschneites Dorf mit Blockhütten, Tannen und einem zugefrorenen See.",
+    w: W, h: H, ground: "#e4e9ee",
+    spawns: [{ x: 70, y: 950, w: 240, h: 400 }, { x: W - 310, y: 950, w: 240, h: 400 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#e4e9ee", pattern: "snow" },
+      { type: "rect", x: 0, y: 1080, w: W, h: 140, color: "#c9cfd6", pattern: "snow" },
+      { type: "rect", x: 1250, y: 760, w: 700, h: 780, color: "#d6dce2", pattern: "cobble" },
+    ],
+    walls: [], rocks: [], slow: [{ x: W / 2, y: H / 2, r: 190, f: 0.6, kind: "ice" }], roofs: [], lights: [],
+  };
+  mirror(m, [
+    [380, 300, 300, 240, "cabin"], [380, 1760, 300, 240, "cabin"], [900, 680, 260, 220, "cabin"], [900, 1400, 260, 220, "cabin"],
+    [1450, 160, 300, 260, "cabin", true], [1400, 1880, 400, 280, "cabin", true],
+    [1200, 1000, 120, 60, "wood"], [650, 1060, 60, 160, "snowwall"], [1250, 1340, 160, 60, "snowwall"],
+    [1240, 560, 60, 160, "snowwall"], [200, 700, 140, 60, "snowwall"], [200, 1540, 140, 60, "snowwall"],
+    [1100, 1150, 150, 80, "car"],
+  ]);
+  mirrorRocks(m, [
+    [760, 200, 40, "pine"], [800, 2100, 40, "pine"], [420, 860, 34, "pine"], [420, 1440, 34, "pine"],
+    [1200, 330, 44, "pine"], [1200, 1980, 44, "pine"], [700, 900, 36, "pine"], [700, 1380, 36, "pine"],
+    [1360, 760, 30, "pine"], [1360, 1540, 30, "pine"], [560, 640, 46, "rock"], [560, 1660, 46, "rock"], [1450, 1150, 9, "post"],
+  ]);
+  return m;
+})();
+
+// ---------------- Wüstenstadt ----------------
+const WUESTENSTADT = (() => {
+  const W = 3400, H = 2400;
+  const m = {
+    id: "wuestenstadt", name: "Wüstenstadt", desc: "Lehmhäuser mit Kuppeln, Marktstände und enge Gassen unter heißer Sonne.",
+    w: W, h: H, ground: "#d8c08a",
+    spawns: [{ x: 70, y: 1000, w: 240, h: 400 }, { x: W - 310, y: 1000, w: 240, h: 400 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#d8c08a", pattern: "sand" },
+      { type: "rect", x: 0, y: 1120, w: W, h: 160, color: "#c2a874", pattern: "cobble" },
+      { type: "rect", x: 1300, y: 750, w: 800, h: 900, color: "#cdb586", pattern: "tiles" },
+    ],
+    walls: [], rocks: [], slow: [], roofs: [], lights: [],
+  };
+  mirror(m, [
+    [300, 250, 320, 260, "adobe"], [300, 1890, 320, 260, "adobe"], [860, 560, 280, 280, "adobe"], [860, 1560, 280, 280, "adobe"],
+    [1240, 160, 260, 220, "adobe"], [1240, 2020, 260, 220, "adobe"], [W / 2 - 150, 1050, 300, 300, "adobe", true],
+    [1350, 800, 150, 90, "stall"], [1350, 1510, 150, 90, "stall"],
+    [660, 1060, 60, 140, "lowwall"], [660, 1200, 60, 140, "lowwall"], [1160, 1000, 140, 50, "lowwall"], [1160, 1350, 140, 50, "lowwall"],
+    [200, 700, 100, 100, "crate"], [200, 1600, 100, 100, "crate"], [1020, 1120, 170, 80, "car"],
+  ]);
+  mirrorRocks(m, [
+    [720, 200, 26, "palm"], [720, 2200, 26, "palm"], [1300, 640, 24, "palm"], [1300, 1760, 24, "palm"],
+    [500, 900, 22, "barrel"], [500, 1500, 22, "barrel"], [1560, 920, 20, "barrel"], [1100, 1680, 40, "rock"],
+  ]);
+  return m;
+})();
+
+// ---------------- Einkaufszentrum ----------------
+const EINKAUF = (() => {
+  const W = 3000, H = 2000;
+  const m = {
+    id: "einkauf", name: "Einkaufszentrum", desc: "Glänzende Ladenpassage mit Geschäften, Pflanzkübeln, Kiosken und Brunnen.",
+    w: W, h: H, ground: "#d9d6cf", indoor: true,
+    spawns: [{ x: 60, y: 800, w: 200, h: 400 }, { x: W - 260, y: 800, w: 200, h: 400 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#d9d6cf", pattern: "tiles" },
+      { type: "rect", x: 300, y: 860, w: W - 600, h: 280, color: "#c4bfb5", pattern: "tiles" },
+      { type: "ring", x: W / 2, y: H / 2, r1: 200, r2: 230, color: "#b8a27a" },
+    ],
+    walls: [], rocks: [], slow: [], roofs: [], lights: [],
+  };
+  mirror(m, [
+    [300, 60, 380, 280, "shop"], [760, 60, 380, 280, "shop"], [300, 1660, 380, 280, "shop"], [760, 1660, 380, 280, "shop"],
+    [1300, 60, 400, 240, "shop", true], [1300, 1700, 400, 240, "shop", true],
+    [560, 560, 220, 60, "planter"], [560, 1380, 220, 60, "planter"], [1180, 620, 60, 180, "planter"], [1180, 1200, 60, 180, "planter"],
+    [980, 860, 140, 100, "stall"], [980, 1040, 140, 100, "stall"], [380, 760, 140, 50, "sofa"], [380, 1190, 140, 50, "sofa"],
+    [W / 2 - 40, 520, 80, 160, "glasswall", true], [W / 2 - 40, 1320, 80, 160, "glasswall", true],
+  ]);
+  mirrorRocks(m, [
+    [W / 2, H / 2, 90, "fountain", true], [800, 460, 30, "column"], [800, 1540, 30, "column"], [1260, 460, 30, "column"], [1260, 1540, 30, "column"],
+    [300, 450, 22, "shrub"], [300, 1550, 22, "shrub"],
+  ]);
+  return m;
+})();
+
+// ---------------- Burgruine ----------------
+const BURG = (() => {
+  const W = 3000, H = 2200;
+  const m = {
+    id: "burg", name: "Burgruine", desc: "Zerfallene Burgmauern, Türme und ein Innenhof auf einem grünen Hügel.",
+    w: W, h: H, ground: "#5a7442",
+    spawns: [{ x: 70, y: 900, w: 240, h: 400 }, { x: W - 310, y: 900, w: 240, h: 400 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#5a7442", pattern: "grass" },
+      { type: "rect", x: 1000, y: 500, w: 1000, h: 1200, color: "#8e887c", pattern: "cobble" },
+      { type: "rect", x: 0, y: 1030, w: 1000, h: 140, color: "#7a6a52", pattern: "soil" },
+      { type: "rect", x: 2000, y: 1030, w: 1000, h: 140, color: "#7a6a52", pattern: "soil" },
+    ],
+    walls: [], rocks: [], slow: [{ x: 500, y: 330, r: 150, f: 0.6, kind: "bush" }, { x: W - 500, y: 1870, r: 150, f: 0.6, kind: "bush" }], roofs: [], lights: [],
+  };
+  mirror(m, [
+    // Ringmauer mit Toren
+    [1000, 500, 380, 50, "ruin"], [1000, 500, 50, 440, "ruin"], [1000, 1260, 50, 440, "ruin"], [1000, 1650, 380, 50, "ruin"],
+    // Innenhof
+    [1300, 850, 140, 50, "ruin"], [1300, 1300, 140, 50, "ruin"], [1200, 1060, 60, 80, "lowwall"],
+    // Trümmer außen
+    [560, 700, 200, 50, "ruin"], [560, 1450, 200, 50, "ruin"], [300, 560, 50, 160, "ruin"], [760, 1900, 220, 50, "ruin"],
+    [700, 1080, 60, 40, "lowwall"],
+  ]);
+  mirrorRocks(m, [
+    [W / 2, H / 2, 100, "turret", true], [1025, 525, 70, "turret"], [1025, 1675, 70, "turret"],
+    [400, 1800, 50, "rock"], [820, 330, 44, "rock"], [250, 1440, 36, "oak"], [700, 160, 34, "oak"], [880, 1700, 30, "oak"],
+  ]);
+  return m;
+})();
+
+// ---------------- Forschungslabor ----------------
+const LABOR = (() => {
+  const W = 2800, H = 1900;
+  const m = {
+    id: "labor", name: "Forschungslabor", desc: "Unterirdisches Labor mit Glasräumen, Serverschränken und leuchtenden Tanks.",
+    w: W, h: H, ground: "#2c3138", indoor: true,
+    spawns: [{ x: 60, y: 760, w: 200, h: 380 }, { x: W - 260, y: 760, w: 200, h: 380 }],
+    floor: [
+      { type: "rect", x: 0, y: 0, w: W, h: H, color: "#2c3138", pattern: "tiles" },
+      { type: "rect", x: 0, y: 860, w: W, h: 180, color: "#353b44", pattern: "tiles" },
+      { type: "rect", x: 0, y: 840, w: W, h: 8, color: "#3fd1c4" },
+      { type: "rect", x: 0, y: 1052, w: W, h: 8, color: "#3fd1c4" },
+    ],
+    walls: [], rocks: [], slow: [], roofs: [], lights: [],
+  };
+  mirror(m, [
+    // Glaslabore
+    [360, 160, 420, 14, "glasswall"], [360, 160, 14, 420, "glasswall"], [360, 1326, 14, 420, "glasswall"], [360, 1740, 420, 14, "glasswall"],
+    [480, 300, 200, 70, "desk"], [480, 1530, 200, 70, "desk"],
+    // Serverräume
+    [900, 120, 60, 300, "rack"], [1060, 120, 60, 300, "rack"], [900, 1480, 60, 300, "rack"], [1060, 1480, 60, 300, "rack"],
+    [700, 700, 200, 60, "neon"], [700, 1140, 200, 60, "neon"], [1150, 620, 60, 220, "neon"], [1150, 1060, 60, 220, "neon"],
+    [W / 2 - 80, 400, 160, 160, "concrete", true], [W / 2 - 80, 1340, 160, 160, "concrete", true],
+    [480, 900, 120, 100, "crate"],
+  ]);
+  mirrorRocks(m, [
+    [W / 2, H / 2, 70, "tank", true], [1000, 950, 44, "tank"], [600, 620, 26, "pillar"], [600, 1280, 26, "pillar"],
+    [1250, 300, 26, "column"], [1250, 1600, 26, "column"],
+  ]);
+  return m;
+})();
+
+export const MAPS = { kleinstadt: KLEINSTADT, hochhaus: HOCHHAUS, duell: DUELL, kreuz: KREUZ, hafen: HAFEN, bahnhof: BAHNHOF, tiefgarage: TIEFGARAGE, baustelle: BAUSTELLE, bauernhof: BAUERNHOF, bergdorf: BERGDORF, wuestenstadt: WUESTENSTADT, einkauf: EINKAUF, burg: BURG, labor: LABOR, lagerhalle: LAGERHALLE, insel: INSEL, arena: ARENA };
 export const MAP_LIST = Object.values(MAPS);
 export const DEFAULT_MAP = "kleinstadt";
 // Begehbare niedrige Hindernisse, über die man springen kann
-export const JUMPABLE = new Set(["lowwall", "car", "fence", "desk", "sofa", "blocklow"]);
+export const JUMPABLE = new Set(["lowwall", "car", "fence", "desk", "sofa", "blocklow", "hay", "snowwall", "planter"]);

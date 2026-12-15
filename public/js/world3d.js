@@ -21,6 +21,12 @@ const THEMES = {
   bahnhof: { sky: 0xaab9c6, fog: [0xb4c1cc, 1600, 6000], hemi: [0xeef1f4, 0x6a665e, 1.1], sun: 1.25, edge: 0x7a776f, edgeH: 200 },
   tiefgarage: { sky: 0x1a1b1e, fog: [0x1a1b1e, 900, 3200], hemi: [0xe2e6ec, 0x45474c, 1.35], sun: 0.35, edge: 0x55585c, edgeH: 330, ceiling: 330 },
   baustelle: { sky: 0xc4d3df, fog: [0xc9d6e0, 1600, 6000], hemi: [0xfff6e8, 0x7a6448, 1.2], sun: 1.45, edge: 0x8a8f94, edgeH: 160 },
+  bauernhof: { sky: 0x9cc8ea, fog: [0xb4d2ea, 1800, 6500], hemi: [0xfff8e8, 0x557a3a, 1.15], sun: 1.5, edge: 0x6b4a2a, edgeH: 90, outer: 0x557a3a },
+  bergdorf: { sky: 0xc9d6e2, fog: [0xd6e0ea, 1200, 5200], hemi: [0xffffff, 0xc9d3de, 1.2], sun: 1.15, edge: 0x6b4a2a, edgeH: 90, outer: 0xe4e9ee },
+  wuestenstadt: { sky: 0xa9cdea, fog: [0xe8d8b4, 1800, 6500], hemi: [0xfff3dc, 0xc8ae78, 1.2], sun: 1.7, edge: 0xc8a878, edgeH: 200, outer: 0xd8c08a },
+  einkauf: { sky: 0x2a2c30, fog: [0x2a2c30, 1400, 4200], hemi: [0xffffff, 0xb0aaa0, 1.45], sun: 0.5, edge: 0xe8e4dc, edgeH: 380, ceiling: 380 },
+  burg: { sky: 0x9fb8cc, fog: [0xaebfcd, 1500, 5600], hemi: [0xeef2f4, 0x5a7442, 1.1], sun: 1.3, edge: 0x5a5650, edgeH: 60, outer: 0x4f6a3a },
+  labor: { sky: 0x0e1418, fog: [0x0e1418, 900, 3400], hemi: [0xbfe8f0, 0x2c3138, 1.3], sun: 0.35, edge: 0x3a434e, edgeH: 330, ceiling: 330 },
   arena: { sky: 0x0f0c20, fog: [0x0f0c20, 700, 2600], hemi: [0x8a7cff, 0x221d40, 0.9], sun: 0.5, edge: 0x7c5cff, edgeH: 220 },
 };
 
@@ -112,7 +118,7 @@ export class World {
     ground.receiveShadow = true;
     scene.add(ground);
     // Umgebung außerhalb
-    const outer = new THREE.Mesh(new THREE.PlaneGeometry(map.w * 6, map.h * 6), new THREE.MeshLambertMaterial({ color: th.edge === 0x2d7fa8 ? 0x2d7fa8 : 0x3a4532 }));
+    const outer = new THREE.Mesh(new THREE.PlaneGeometry(map.w * 6, map.h * 6), new THREE.MeshLambertMaterial({ color: th.outer || (th.edge === 0x2d7fa8 ? 0x2d7fa8 : 0x3a4532) }));
     outer.rotation.x = -Math.PI / 2;
     outer.position.set(map.w / 2, th.glass ? -4200 : -2, map.h / 2);
     scene.add(outer);
@@ -384,6 +390,43 @@ export class World {
           break;
         }
         case "wood": this.addBox(cx, 60, cz, w.w, 120, w.h, mats.wood); break;
+        case "barn": this.buildBarn(w, R); break;
+        case "cabin": this.buildCabin(w, R); break;
+        case "adobe": this.buildAdobe(w, R); break;
+        case "shop": this.buildShop(w, R); break;
+        case "ruin": this.buildRuin(w, R); break;
+        case "hay": {
+          const hay = new THREE.MeshStandardMaterial({ map: this.hayTex(), roughness: 1 });
+          const along = w.w >= w.h, n = Math.max(1, Math.round((along ? w.w : w.h) / 60));
+          for (let i = 0; i < n; i++) {
+            const t = (i + 0.5) / n;
+            const b = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, along ? w.h : w.w, 16), hay);
+            b.rotation[along ? "x" : "z"] = Math.PI / 2;
+            b.position.set(along ? w.x + t * w.w : cx, 34, along ? cz : w.y + t * w.h);
+            b.castShadow = b.receiveShadow = true;
+            this.scene.add(b);
+          }
+          break;
+        }
+        case "snowwall": {
+          const sm = this.flatMat(0xf1f4f7);
+          this.addBox(cx, 34, cz, w.w, 68, w.h, sm);
+          this.addBox(cx, 72, cz, w.w * 0.85, 10, w.h * 0.85, sm);
+          break;
+        }
+        case "planter": {
+          this.addBox(cx, 30, cz, w.w, 60, w.h, this.flatMat(0x8a8478));
+          this.addBox(cx, 62, cz, w.w - 10, 6, w.h - 10, this.flatMat(0x3a2c20));
+          const leaf = this.flatMat(0x3f7a38);
+          const along = w.w >= w.h, len = along ? w.w : w.h;
+          for (let t = 30; t < len; t += 45) {
+            const b = new THREE.Mesh(new THREE.IcosahedronGeometry(22, 1), leaf);
+            b.position.set(along ? w.x + t : cx, 82, along ? cz : w.y + t);
+            b.castShadow = true;
+            this.scene.add(b);
+          }
+          break;
+        }
         default: this.addBox(cx, 150, cz, w.w, 300, w.h, mats.wall);
       }
     }
@@ -467,6 +510,41 @@ export class World {
         add(new THREE.CylinderGeometry(o.r, o.r, 400, 20), new THREE.MeshStandardMaterial({ map: this.stoneTex("concrete"), roughness: 0.9 }), o.x, 200, o.y);
       } else if (o.kind === "pillar") {
         add(new THREE.CylinderGeometry(o.r, o.r, 220, 16), pillar, o.x, 110, o.y);
+      } else if (o.kind === "oak") {
+        add(new THREE.CylinderGeometry(o.r * 0.5, o.r * 0.75, 220, 8), bark, o.x, 110, o.y);
+        for (let i = 0; i < 6; i++) {
+          const a = R() * Math.PI * 2, d = R() * o.r * 1.6;
+          add(new THREE.IcosahedronGeometry(o.r * (1.6 + R() * 0.9), 1), leaf, o.x + Math.cos(a) * d, 250 + R() * 90, o.y + Math.sin(a) * d);
+        }
+      } else if (o.kind === "pine") {
+        const needle = this.flatMat(0x2a4a32), snow = this.flatMat(0xf4f7fa);
+        add(new THREE.CylinderGeometry(o.r * 0.25, o.r * 0.35, 90, 6), bark, o.x, 45, o.y);
+        for (let i = 0; i < 4; i++) {
+          const rr = o.r * (2.3 - i * 0.45), y = 110 + i * 75;
+          add(new THREE.ConeGeometry(rr, 130, 9), needle, o.x, y, o.y);
+          add(new THREE.ConeGeometry(rr * 0.55, 50, 9), snow, o.x, y + 42, o.y);
+        }
+      } else if (o.kind === "silo") {
+        const sm = new THREE.MeshStandardMaterial({ color: 0xb9bec4, metalness: 0.6, roughness: 0.4 });
+        add(new THREE.CylinderGeometry(o.r, o.r, 520, 24), sm, o.x, 260, o.y);
+        add(new THREE.SphereGeometry(o.r, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), sm, o.x, 520, o.y);
+        for (let y = 80; y < 520; y += 110) add(new THREE.TorusGeometry(o.r + 1, 2.5, 6, 24), this.flatMat(0x7a7f86), o.x, y, o.y).rotation.x = Math.PI / 2;
+      } else if (o.kind === "turret") {
+        const stone = new THREE.MeshStandardMaterial({ map: this.stoneTex(), roughness: 0.95 });
+        const h = 380 + R() * 160;
+        add(new THREE.CylinderGeometry(o.r, o.r * 1.08, h, 18), stone, o.x, h / 2, o.y);
+        for (let i = 0; i < 8; i++) {
+          if (R() < 0.3) continue; // zerfallene Zinnen
+          const a = (i / 8) * Math.PI * 2;
+          add(new THREE.BoxGeometry(o.r * 0.45, 46, o.r * 0.3), stone, o.x + Math.cos(a) * o.r * 0.9, h + 23, o.y + Math.sin(a) * o.r * 0.9).rotation.y = -a;
+        }
+      } else if (o.kind === "tank") {
+        const frame = new THREE.MeshStandardMaterial({ color: 0x8a949e, metalness: 0.8, roughness: 0.3 });
+        add(new THREE.CylinderGeometry(o.r + 8, o.r + 10, 30, 20), frame, o.x, 15, o.y);
+        add(new THREE.CylinderGeometry(o.r + 8, o.r + 8, 24, 20), frame, o.x, 288, o.y);
+        add(new THREE.CylinderGeometry(o.r * 0.92, o.r * 0.92, 240, 20), new THREE.MeshStandardMaterial({ color: 0x2fe0c0, emissive: 0x18a890, emissiveIntensity: 0.9, transparent: true, opacity: 0.7 }), o.x, 150, o.y);
+        const glass = add(new THREE.CylinderGeometry(o.r, o.r, 250, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xcfefff, transparent: true, opacity: 0.2, metalness: 0.5, roughness: 0.05, depthWrite: false }), o.x, 155, o.y);
+        glass.castShadow = false;
       } else {
         add(new THREE.CylinderGeometry(o.r, o.r, 150, 10), metal, o.x, 75, o.y);
       }
@@ -501,6 +579,152 @@ export class World {
     });
     t.repeat.set(2, 1);
     return (this._tex.leaf = t);
+  }
+
+  // Satteldach über einem Rechteck
+  gableRoof(w, y, mat, pitch = 0.55, over = 20) {
+    const cx = w.x + w.w / 2, cz = w.y + w.h / 2;
+    const along = w.w >= w.h;
+    const span = along ? w.h : w.w, len = (along ? w.w : w.h) + over * 1.5;
+    const shape = new THREE.Shape();
+    shape.moveTo(-span / 2 - over, 0); shape.lineTo(span / 2 + over, 0); shape.lineTo(0, span * pitch); shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false });
+    geo.translate(0, 0, -len / 2);
+    const roof = new THREE.Mesh(geo, mat);
+    roof.position.set(cx, y, cz);
+    if (along) roof.rotation.y = Math.PI / 2;
+    roof.castShadow = true; roof.receiveShadow = true;
+    this.scene.add(roof);
+    return { along, span };
+  }
+  planksTex(base, line, key) {
+    this._tex = this._tex || {};
+    if (this._tex[key]) return this._tex[key];
+    return (this._tex[key] = canvasTex(128, 128, (g) => {
+      g.fillStyle = base; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = line; g.lineWidth = 2;
+      for (let x = 0; x < 128; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); }
+      for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 6); }
+    }));
+  }
+  hayTex() {
+    this._tex = this._tex || {};
+    if (this._tex.hay) return this._tex.hay;
+    return (this._tex.hay = canvasTex(128, 128, (g) => {
+      g.fillStyle = "#cfae5a"; g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 900; i++) { g.strokeStyle = ["#b8923e", "#e2c674", "#a8853a"][i % 3]; g.lineWidth = 1; const x = Math.random() * 128, y = Math.random() * 128; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 10, y + 6); g.stroke(); }
+    }));
+  }
+  // rote Holzscheune mit weißen Kanten und großem Tor
+  buildBarn(w, R) {
+    const cx = w.x + w.w / 2, cz = w.y + w.h / 2, h = 230;
+    const tex = this.planksTex("#9a2e24", "rgba(0,0,0,.25)", "barn").clone();
+    tex.needsUpdate = true;
+    tex.repeat.set(Math.max(w.w, w.h) / 120, 2);
+    this.addBox(cx, h / 2, cz, w.w, h, w.h, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+    const white = this.flatMat(0xf2efe6);
+    const along = w.w >= w.h;
+    // Tore auf beiden Längsseiten mit weißem X
+    for (const s of [-1, 1]) {
+      const at = (off) => [along ? cx : cx + s * (w.w / 2 + off), along ? cz + s * (w.h / 2 + off) : cz];
+      const dw = 110, dh = 160;
+      const box = (off, ww, hh, mat) => { const [px, pz] = at(off); return this.addBox(px, dh / 2, pz, along ? ww : 3, hh, along ? 3 : ww, mat, false); };
+      box(1.5, dw + 14, dh + 10, white);
+      box(3, dw, dh, this.flatMat(0x7a241c));
+      for (const k of [-1, 1]) {
+        const bar = box(4.5, 8, Math.hypot(dw, dh) * 0.95, white);
+        bar.rotation[along ? "z" : "x"] = k * Math.atan2(dw, dh);
+      }
+    }
+    this.gableRoof(w, h, new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.7 }), 0.6, 25);
+  }
+  // Blockhütte mit Schneedach
+  buildCabin(w, R) {
+    const cx = w.x + w.w / 2, cz = w.y + w.h / 2, h = 190;
+    const logs = this._tex && this._tex.logs || ((this._tex = this._tex || {}).logs = canvasTex(128, 128, (g) => {
+      g.fillStyle = "#6b4426"; g.fillRect(0, 0, 128, 128);
+      for (let y = 0; y < 128; y += 16) {
+        const gr = g.createLinearGradient(0, y, 0, y + 16);
+        gr.addColorStop(0, "#4a2d18"); gr.addColorStop(0.4, "#7d5430"); gr.addColorStop(1, "#3d2414");
+        g.fillStyle = gr; g.fillRect(0, y, 128, 16);
+      }
+    }));
+    const t = logs.clone(); t.needsUpdate = true; t.repeat.set(Math.max(w.w, w.h) / 160, 3);
+    this.addBox(cx, h / 2, cz, w.w, h, w.h, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }));
+    // Fenster und Tür
+    const win = new THREE.MeshStandardMaterial({ color: 0xffd98a, emissive: 0xffb84a, emissiveIntensity: 0.55 });
+    const along = w.w >= w.h;
+    for (const s of [-1, 1]) for (const k of [-0.28, 0.28]) {
+      if (along) this.addBox(cx + k * w.w, 110, cz + s * (w.h / 2 + 1), 44, 40, 3, win, false);
+      else this.addBox(cx + s * (w.w / 2 + 1), 110, cz + k * w.h, 3, 40, 44, win, false);
+    }
+    this.addBox(along ? cx : cx + w.w / 2 + 1, 55, along ? cz + w.h / 2 + 1 : cz, along ? 50 : 3, 110, along ? 3 : 50, this.flatMat(0x3a2414), false);
+    const { span } = this.gableRoof(w, h, this.flatMat(0x4a3324), 0.65, 28);
+    // Schnee auf dem Dach
+    this.gableRoof(w, h + 8, this.flatMat(0xf4f7fa), 0.65, 24);
+    this.addBox(cx + (R() - 0.5) * w.w * 0.3, h + span * 0.5, cz + (R() - 0.5) * w.h * 0.3, 28, 90, 28, this.flatMat(0x6f6a64));
+  }
+  // Lehmhaus mit Flachdach, Brüstung und (manchmal) Kuppel
+  buildAdobe(w, R) {
+    const cx = w.x + w.w / 2, cz = w.y + w.h / 2;
+    const cols = [0xd8b98a, 0xcfa978, 0xe2c79c, 0xc89e6c];
+    const wall = this.flatMat(cols[Math.floor(R() * cols.length)]);
+    const h = 200 + Math.floor(R() * 2) * 90;
+    this.addBox(cx, h / 2, cz, w.w, h, w.h, wall);
+    // Brüstung
+    for (const [x, z, ww, dd] of [[cx, w.y + 4, w.w, 8], [cx, w.y + w.h - 4, w.w, 8], [w.x + 4, cz, 8, w.h], [w.x + w.w - 4, cz, 8, w.h]]) this.addBox(x, h + 18, z, ww, 36, dd, wall);
+    // Fenster (dunkle Öffnungen) und Tür mit Bogen-Anmutung
+    const dark = this.flatMat(0x2a2018), wood = this.flatMat(0x6b4a2a);
+    for (const s of [-1, 1]) {
+      this.addBox(cx - w.w * 0.25, h - 70, cz + s * (w.h / 2 + 1), 34, 44, 3, dark, false);
+      this.addBox(cx + w.w * 0.25, h - 70, cz + s * (w.h / 2 + 1), 34, 44, 3, dark, false);
+      this.addBox(cx + s * (w.w / 2 + 1), 60, cz, 3, 120, 56, wood, false);
+    }
+    // Holzbalken, die aus der Wand ragen
+    for (let x = w.x + 30; x < w.x + w.w - 20; x += 50) for (const s of [-1, 1]) this.addBox(x, h - 20, cz + s * (w.h / 2 + 10), 8, 8, 20, wood, false);
+    if (R() < 0.45 || Math.abs(w.w - w.h) < 10 && w.w >= 280) {
+      const r = Math.min(w.w, w.h) * 0.32;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), this.flatMat(R() < 0.5 ? 0x3f8fa0 : 0xf0e6d6));
+      dome.position.set(cx, h, cz); dome.castShadow = true;
+      this.scene.add(dome);
+      this.addBox(cx, h + r + 14, cz, 4, 30, 4, this.flatMat(0xc9a13b), false);
+    }
+    // Sonnensegel
+    if (R() < 0.5) this.addBox(cx, h - 30, cz + (w.h / 2 + 40) * (R() < 0.5 ? 1 : -1), w.w * 0.5, 4, 80, this.flatMat([0xb03a2e, 0x2e6fb0, 0xe0c060][Math.floor(R() * 3)]), true);
+  }
+  // Ladengeschäft: Wände, Schaufenster nach innen, leuchtendes Schild
+  buildShop(w, R) {
+    const cx = w.x + w.w / 2, cz = w.y + w.h / 2, h = 300;
+    const front = w.y + w.h / 2 < this.map.h / 2 ? 1 : -1; // Schaufenster zeigt zur Kartenmitte
+    this.addBox(cx, h / 2, cz, w.w, h, w.h, this.flatMat(0xece8e0));
+    const fz = cz + front * (w.h / 2 + 2);
+    const glass = new THREE.MeshStandardMaterial({ color: 0x9fd0ee, metalness: 0.5, roughness: 0.05, emissive: 0x2a4a5a, emissiveIntensity: 0.4 });
+    this.addBox(cx, 110, fz, w.w - 40, 190, 3, glass, false);
+    // Waren im Schaufenster
+    const goods = [0xd13a3a, 0x2e6fb0, 0xe8c12a, 0x3ab05a, 0x8a4ad0, 0xf08a2a];
+    for (let i = 0; i < 5; i++) this.addBox(w.x + 50 + i * (w.w - 100) / 4, 60 + R() * 40, fz - front * 3, 30, 40 + R() * 50, 3, this.flatMat(goods[Math.floor(R() * goods.length)]), false);
+    const signCol = goods[Math.floor(R() * goods.length)];
+    this.addBox(cx, 245, fz + front * 3, w.w * 0.7, 46, 6, new THREE.MeshStandardMaterial({ color: signCol, emissive: signCol, emissiveIntensity: 0.7 }), false);
+    this.addBox(cx, 8, fz, w.w - 30, 16, 6, this.flatMat(0x6a6e74), false);
+  }
+  // zerfallene Burgmauer: unregelmäßige Höhe, Zinnen, Steinbrocken
+  buildRuin(w, R) {
+    const stone = new THREE.MeshStandardMaterial({ map: this.stoneTex(), roughness: 0.95 });
+    const along = w.w >= w.h, len = along ? w.w : w.h, n = Math.max(2, Math.round(len / 60));
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, seg = len / n;
+      const h = 170 + R() * 140;
+      const px = along ? w.x + (t0 + 0.5 / n) * w.w : w.x + w.w / 2, pz = along ? w.y + w.h / 2 : w.y + (t0 + 0.5 / n) * w.h;
+      this.addBox(px, h / 2, pz, along ? seg + 1 : w.w, h, along ? w.h : seg + 1, stone);
+      if (R() < 0.5) this.addBox(px, h + 20, pz, along ? seg * 0.5 : w.w * 0.8, 40, along ? w.h * 0.8 : seg * 0.5, stone);
+    }
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(12 + R() * 14, 0), this.flatMat(0x8a857a));
+      const t = R();
+      b.position.set(along ? w.x + t * w.w : w.x + w.w / 2 + (R() < 0.5 ? -1 : 1) * (w.w / 2 + 20), 10, along ? w.y + w.h / 2 + (R() < 0.5 ? -1 : 1) * (w.h / 2 + 20) : w.y + t * w.h);
+      b.rotation.set(R() * 3, R() * 3, 0); b.castShadow = true;
+      this.scene.add(b);
+    }
   }
 
   // Wohnhaus: farbige Fassade mit Fenstern, Tür, rotes Satteldach
@@ -596,8 +820,10 @@ export class World {
 
   buildSlow(map) {
     for (const s of map.slow) {
-      if (s.kind === "water") {
-        const m = new THREE.Mesh(new THREE.CircleGeometry(s.r, 40), new THREE.MeshLambertMaterial({ color: 0x2f8fc0, transparent: true, opacity: 0.85 }));
+      if (s.kind === "water" || s.kind === "ice") {
+        const m = new THREE.Mesh(new THREE.CircleGeometry(s.r, 40), s.kind === "ice"
+          ? new THREE.MeshStandardMaterial({ color: 0xbfe0f0, metalness: 0.2, roughness: 0.08 })
+          : new THREE.MeshLambertMaterial({ color: 0x2f8fc0, transparent: true, opacity: 0.85 }));
         m.rotation.x = -Math.PI / 2;
         m.position.set(s.x, 3, s.y);
         this.scene.add(m);

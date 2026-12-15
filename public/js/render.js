@@ -103,6 +103,17 @@ function patternFill(ctx, f, R) {
       ctx.fillStyle = ((x + y) / 60) % 2 ? "rgba(255,255,255,.035)" : "rgba(0,0,0,.05)";
       ctx.fillRect(x, y, 60, 60);
     }
+  } else if (f.pattern === "snow") {
+    for (let i = 0; i < (bw * bh) / 500; i++) {
+      ctx.fillStyle = R() < 0.5 ? "rgba(255,255,255,.5)" : "rgba(150,170,190,.12)";
+      ctx.beginPath(); ctx.arc(bx + R() * bw, by + R() * bh, 2 + R() * 6, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (f.pattern === "field") {
+    ctx.strokeStyle = "rgba(0,0,0,.18)";
+    ctx.lineWidth = 6;
+    for (let y = by + 10; y < by + bh; y += 26) { ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + bw, y); ctx.stroke(); }
+    ctx.fillStyle = "rgba(120,160,60,.35)";
+    for (let i = 0; i < (bw * bh) / 400; i++) ctx.fillRect(bx + R() * bw, by + Math.floor(R() * bh / 26) * 26 + 4, 4, 6);
   } else if (f.pattern === "hazard") {
     ctx.fillStyle = "#2b2b2b";
     ctx.fillRect(bx, by + 14, bw, bh - 28);
@@ -224,6 +235,18 @@ function drawWall(ctx, w, R) {
       ctx.lineWidth = 3;
       ctx.strokeRect(w.x + 2, w.y + 2, w.w - 4, w.h - 4);
       break;
+    case "barn": case "cabin": case "adobe": case "shop": case "ruin":
+      ctx.fillStyle = { barn: "#9a2e24", cabin: "#5a3a22", adobe: "#d2b07e", shop: "#d8d4cc", ruin: "#8a857a" }[w.kind];
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 4;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+      if (w.kind === "barn" || w.kind === "cabin") { ctx.beginPath(); if (w.w > w.h) { ctx.moveTo(w.x, w.y + w.h / 2); ctx.lineTo(w.x + w.w, w.y + w.h / 2); } else { ctx.moveTo(w.x + w.w / 2, w.y); ctx.lineTo(w.x + w.w / 2, w.y + w.h); } ctx.stroke(); }
+      break;
+    case "hay": case "snowwall": case "planter":
+      ctx.fillStyle = { hay: "#cfae5a", snowwall: "#f1f4f7", planter: "#4a7a3a" }[w.kind];
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = "rgba(0,0,0,.2)"; ctx.lineWidth = 2; ctx.strokeRect(w.x + 2, w.y + 2, w.w - 4, w.h - 4);
+      break;
     case "wood":
       ctx.fillStyle = "#8a5a2b";
       ctx.fillRect(w.x, w.y, w.w, w.h);
@@ -250,7 +273,7 @@ function drawRockBase(ctx, o) {
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,.3)";
   ctx.beginPath(); ctx.arc(o.x + 6, o.y + 8, o.r, 0, Math.PI * 2); ctx.fill();
-  const col = { fountain: "#8d9096", column: "#9a9da2", tree: "#4a3524", palm: "#7a5a32", post: "#2f3a3a", shrub: "#2e5a2a", barrel: "#b23a2a", rock: "#7d7a72", pillar: "#3a3560" }[o.kind] || "#555";
+  const col = { fountain: "#8d9096", column: "#9a9da2", tree: "#4a3524", palm: "#7a5a32", post: "#2f3a3a", shrub: "#2e5a2a", barrel: "#b23a2a", rock: "#7d7a72", pillar: "#3a3560", oak: "#2f6b2c", pine: "#24452c", silo: "#b9bec4", turret: "#8a857a", tank: "#2fe0c0" }[o.kind] || "#555";
   ctx.fillStyle = col;
   ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
   if (o.kind === "barrel") {
@@ -275,7 +298,12 @@ function drawRockBase(ctx, o) {
 function drawSlow(ctx, s) {
   const R = rng(s.x * 13 + s.y * 3);
   ctx.save();
-  if (s.kind === "water") {
+  if (s.kind === "ice") {
+    ctx.fillStyle = "#bfe0f0";
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) { const a = R() * 6.28; ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.cos(a) * s.r * 0.8, s.y + Math.sin(a) * s.r * 0.8); ctx.stroke(); }
+  } else if (s.kind === "water") {
     ctx.fillStyle = "#2d7fa8";
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,.25)";
