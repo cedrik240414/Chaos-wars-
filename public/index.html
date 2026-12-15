@@ -11,30 +11,67 @@
 <body>
 <canvas id="game"></canvas>
 
-<!-- ============ Hauptmenü ============ -->
-<section id="menu" class="screen">
-  <div class="hero">
-    <h1>CHAOS <span>WARS</span></h1>
-    <p class="tag">Duelle im Ego-Shooter: Team gegen Team, <b>Best of 3</b>. Wer zuerst 2 Runden gewinnt, gewinnt das Match.</p>
-    <div class="coins-big">🪙 <span id="coinsMenu">0</span></div>
-  </div>
-  <div class="card menu-card">
-    <label class="field">Dein Name
-      <input id="nameInput" maxlength="16" placeholder="Spielername" autocomplete="off">
+<!-- ============ Anmeldung ============ -->
+<section id="login" class="screen hidden">
+  <div class="brand big">CHAOS WARS</div>
+  <div class="card login-card">
+    <h2 id="loginTitle">Anmelden</h2>
+    <label class="field">Name
+      <input id="loginName" maxlength="16" placeholder="Spielername" autocomplete="username" autocapitalize="off" spellcheck="false">
     </label>
-    <div class="btn-grid">
-      <button id="btnCreate" class="btn primary">👥 Lobby erstellen</button>
-      <div class="join-row">
-        <input id="codeInput" maxlength="8" placeholder="CODE" autocomplete="off">
-        <button id="btnJoin" class="btn">Beitreten</button>
-      </div>
-      <button id="btnQuick" class="btn accent">⚔️ 1 gegen 1 – Schnellsuche</button>
-      <button id="btnTraining" class="btn">🤖 Gegen Bots spielen</button>
-      <button id="btnLoadout" class="btn">🛒 Shop &amp; Inventar <small id="loadoutSummary" class="muted"></small></button>
-      <button id="btnBoard" class="btn ghost">🏆 Rangliste</button>
-      <button id="btnHelp" class="btn ghost">❓ Steuerung</button>
+    <label class="field">Passwort
+      <input id="loginPass" type="password" maxlength="100" placeholder="Passwort" autocomplete="current-password">
+    </label>
+    <label class="field hidden" id="loginPass2Row">Passwort wiederholen
+      <input id="loginPass2" type="password" maxlength="100" placeholder="Passwort" autocomplete="new-password">
+    </label>
+    <p id="loginMsg" class="err small"></p>
+    <button id="btnLogin" class="btn primary wide">Anmelden</button>
+    <button id="btnRegister" class="btn primary wide hidden">Account erstellen</button>
+    <button id="loginSwitch" class="link">Neu hier? Account erstellen</button>
+    <p class="muted small">Dein Fortschritt (Münzen, Waffen, Skins) wird im Account gespeichert – du kannst dich auf jedem Gerät anmelden.</p>
+  </div>
+</section>
+
+<!-- ============ Hauptmenü ============ -->
+<section id="menu" class="screen hidden">
+  <header class="topbar">
+    <div class="brand">CHAOS WARS</div>
+    <div class="player-chip">
+      <span class="coins">🪙 <b id="coinsMenu">0</b></span>
+      <span class="who"><b id="accName"></b> <span id="accAdmin" class="badge hidden">Admin</span></span>
+      <button id="btnLogout" class="btn small ghost">Abmelden</button>
     </div>
-    <p id="serverStatus" class="muted small"></p>
+  </header>
+  <main class="menu-main">
+    <div class="tiles">
+      <button id="btnQuick" class="tile hero-tile"><span class="ti">⚔️</span><b>1 gegen 1</b><small>Schnellsuche nach einem Gegner</small></button>
+      <button id="btnTraining" class="tile hero-tile"><span class="ti">🤖</span><b>Gegen Bots</b><small>1v1 bis 5v5, alle Karten</small></button>
+      <button id="btnCreate" class="tile"><span class="ti">👥</span><b>Lobby erstellen</b><small>Freunde einladen, Teams festlegen</small></button>
+      <div class="tile join-tile">
+        <span class="ti">🔑</span><b>Lobby beitreten</b>
+        <div class="join-row">
+          <input id="codeInput" maxlength="8" placeholder="CODE" autocomplete="off">
+          <button id="btnJoin" class="btn">Los</button>
+        </div>
+      </div>
+      <button id="btnLoadout" class="tile"><span class="ti">🛒</span><b>Shop &amp; Inventar</b><small id="loadoutSummary"></small></button>
+      <button id="btnBoard" class="tile"><span class="ti">🏆</span><b>Rangliste</b><small>Elo-Wertung aus Online-Spielen</small></button>
+      <button id="btnHelp" class="tile"><span class="ti">❓</span><b>Steuerung</b><small>Regeln &amp; Tasten</small></button>
+      <button id="btnAdmin" class="tile hidden"><span class="ti">🛡️</span><b>Admin</b><small>Münzen geben, Spieler bannen</small></button>
+    </div>
+    <p id="serverStatus" class="muted small center"></p>
+  </main>
+</section>
+
+<!-- ============ Admin ============ -->
+<section id="admin" class="screen hidden">
+  <div class="card wide">
+    <div class="lobby-head"><h2>🛡️ Admin</h2><span id="adminCount" class="muted small"></span></div>
+    <p class="muted small">Spieler suchen, Münzen geben (auch dir selbst, negative Zahl zieht ab) oder Spieler bannen.</p>
+    <input id="adminSearch" class="wide-input" placeholder="Spieler suchen…" autocomplete="off" autocapitalize="off">
+    <div id="adminList" class="admin-list"></div>
+    <div class="row end"><button class="btn" data-back>Zurück</button></div>
   </div>
 </section>
 

@@ -8,33 +8,36 @@ import { buildMapLayer, drawMapPreview } from "./render.js";
 import { World } from "./world3d.js";
 import { weaponThumb } from "./thumbs.js";
 import { SKINS, CAMOS, SKIN_IDS, CAMO_IDS, cleanSkin, cleanCamo } from "./skins.js";
-import { PRICES, REWARDS, getCoins, addCoins, isOwned, buy } from "./shop.js";
+import { PRICES, REWARDS, account, setAccount, getCoins, addCoinsPreview, isOwned } from "./shop.js";
 
 const $ = (id) => document.getElementById(id);
 const TICK = 0.05;
 const API = (window.CHAOS_SERVER || "").replace(/\/$/, "");
 
-// ---------------- Spielerprofil ----------------
-function getProfile() {
-  let id = localStorage.getItem("cw_id");
-  if (!id) {
-    id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/-/g, "");
-    localStorage.setItem("cw_id", id);
+// ---------------- Account ----------------
+let myVersion = null, updateReady = false;
+const profile = { id: "", name: "" };
+function myName() { return profile.name; }
+async function api(route, body = {}) {
+  const r = await fetch(API + "/api/account/" + route, {
+    method: "POST",
+    body: JSON.stringify({ ...body, token: localStorage.getItem("cw_token") || "" }),
+  });
+  let data = {};
+  try { data = await r.json(); } catch {}
+  if (!r.ok) {
+    const e = new Error(data.error || "Server nicht erreichbar");
+    e.status = r.status;
+    throw e;
   }
-  return { id, name: localStorage.getItem("cw_name") || "" };
-}
-const profile = getProfile();
-$("nameInput").value = profile.name;
-function myName() {
-  const n = $("nameInput").value.trim().slice(0, 16) || "Spieler" + profile.id.slice(0, 3).toUpperCase();
-  localStorage.setItem("cw_name", n);
-  profile.name = n;
-  return n;
+  return data;
 }
 
 // ---------------- Bildschirme ----------------
-const screens = ["menu", "training", "lobby", "queue", "board", "help", "loadout"];
+const screens = ["login", "menu", "training", "lobby", "queue", "board", "help", "loadout", "admin"];
 function show(name) {
+  if (updateReady && !game && (name === "menu" || name === "training")) { location.reload(); return; }
+  if (name === "menu" && account.acc) refreshAccount();
   for (const s of screens) $(s).classList.toggle("hidden", s !== name);
   $("hud").classList.toggle("hidden", name !== "game");
   if (name !== "game") $("endScreen").classList.add("hidden");
@@ -112,26 +115,41 @@ function renderMapCards(container, selected, onPick, locked) {
 }
 
 // ---------------- Waffen & Inventar ----------------
-let myLoadout = cleanLoadout(localStorage.getItem("cw_loadout") || "", false);
-let mySkin = cleanSkin(localStorage.getItem("cw_skin"), false);
-let myCamo = cleanCamo(localStorage.getItem("cw_camo"), false);
+let myLoadout = cleanLoadout("", false);
+let mySkin = "wald";
+let myCamo = "standard";
 function sendLook() {
   if (transport && !transport.local) transport.send({ t: "loadout", lo: myLoadout, skin: mySkin, camo: myCamo });
+  clearTimeout(sendLook._t);
+  sendLook._t = setTimeout(() => api("prefs", { lo: myLoadout, skin: mySkin, camo: myCamo }).catch(() => {}), 600);
 }
 let loadoutReturn = "menu";
 function showCoins() {
   const c = getCoins();
   for (const id of ["coinsMenu", "coinsShop"]) $(id).textContent = c;
 }
-showCoins();
-// Nicht gekaufte Sachen aus dem Loadout entfernen (z. B. nach Löschen der Browserdaten)
-myLoadout = myLoadout.map((w, i) => (isOwned(w) ? w : SLOT_CHOICES[i][0]));
-if (!isOwned("skin:" + mySkin)) mySkin = "wald";
-if (!isOwned("camo:" + myCamo)) myCamo = "standard";
-function loadoutSummary() {
-  $("loadoutSummary").textContent = "– " + myLoadout.map((w) => WEAPONS[w].name).join(", ") + " · " + SKINS[mySkin].name;
+// Account übernehmen (nach Anmeldung oder Kauf)
+function applyAccount(acc, prefs) {
+  setAccount(acc);
+  profile.id = acc.id;
+  profile.name = acc.name;
+  if (prefs) {
+    if (acc.lo) myLoadout = cleanLoadout(acc.lo, false);
+    if (acc.skin) mySkin = cleanSkin(acc.skin, false);
+    if (acc.camo) myCamo = cleanCamo(acc.camo, false);
+  }
+  myLoadout = myLoadout.map((w, i) => (isOwned(w) ? w : SLOT_CHOICES[i][0]));
+  if (!isOwned("skin:" + mySkin)) mySkin = "wald";
+  if (!isOwned("camo:" + myCamo)) myCamo = "standard";
+  $("accName").textContent = acc.name;
+  $("accAdmin").classList.toggle("hidden", !acc.admin);
+  $("btnAdmin").classList.toggle("hidden", !acc.admin);
+  showCoins();
+  loadoutSummary();
 }
-loadoutSummary();
+function loadoutSummary() {
+  $("loadoutSummary").textContent = myLoadout.map((w) => WEAPONS[w].name).join(", ") + " · " + SKINS[mySkin].name;
+}
 function statBar(label, v) {
   return `<div class="stat"><span>${label}</span><i style="--v:${Math.round(Math.max(0.04, Math.min(1, v)) * 100)}%"></i></div>`;
 }
@@ -143,12 +161,14 @@ function weaponStats(w) {
   return statBar("Schaden", (W.dmg * W.pellets) / 110) + statBar("Feuerrate", 0.066 / W.cd) + statBar("Reichweite", Math.min(1, W.falloff[1] / 1300) * (W.life > 0.5 ? 1 : 0.5)) +
     statBar("Genauigkeit", 1 - W.ads * 8 - W.spread * 2) + statBar("Magazin", W.mag / 32) + statBar("DPS", dps / 340);
 }
-function tryBuy(key, name) {
+async function tryBuy(key, name) {
   const price = PRICES[key] || 0;
   if (getCoins() < price) { toast(`Zu wenig Münzen: ${name} kostet ${price} 🪙 (du hast ${getCoins()})`); return false; }
   if (!confirm(`${name} für ${price} Münzen kaufen?`)) return false;
-  buy(key);
-  showCoins();
+  try {
+    const r = await api("buy", { item: key });
+    applyAccount(r.acc);
+  } catch (e) { toast("❌ " + e.message); return false; }
   toast(`✅ ${name} gekauft!`);
   sfx("kill");
   return true;
@@ -172,10 +192,9 @@ function renderLoadout() {
       const t = document.createElement("div");
       t.innerHTML = `<b>${own ? "" : "🔒 "}${WEAPONS[w].name}</b>${weaponStats(w)}${own ? "" : `<span class="price">Kaufen: ${PRICES[w]} 🪙</span>`}`;
       b.appendChild(t);
-      b.onclick = () => {
-        if (!own && !tryBuy(w, WEAPONS[w].name)) return;
+      b.onclick = async () => {
+        if (!own && !(await tryBuy(w, WEAPONS[w].name))) return;
         myLoadout[slot] = w;
-        localStorage.setItem("cw_loadout", myLoadout.join(","));
         loadoutSummary();
         renderLoadout();
         sendLook();
@@ -204,8 +223,8 @@ function renderLoadout() {
       t.querySelector("b").textContent = (own ? "" : "🔒 ") + table[id].name;
       t.querySelector("small").textContent = table[id].desc;
       b.appendChild(t);
-      b.onclick = () => {
-        if (!own && !tryBuy(key, table[id].name)) return;
+      b.onclick = async () => {
+        if (!own && !(await tryBuy(key, table[id].name))) return;
         set(id); loadoutSummary(); renderLoadout(); sendLook();
       };
       opts.appendChild(b);
@@ -217,9 +236,9 @@ function renderLoadout() {
     const img = weaponThumb("ar", myCamo, id);
     if (img) img.style.height = "120px";
     return img;
-  }, (id) => { mySkin = id; localStorage.setItem("cw_skin", id); });
+  }, (id) => { mySkin = id; });
   addPicker("🎨 Waffen-Tarnung", "camo:", CAMO_IDS, CAMOS, myCamo, (id) => weaponThumb(myLoadout[0], id),
-    (id) => { myCamo = id; localStorage.setItem("cw_camo", id); });
+    (id) => { myCamo = id; });
 }
 $("btnLoadout").onclick = () => { loadoutReturn = "menu"; renderLoadout(); show("loadout"); };
 $("btnLobbyLoadout").onclick = () => { loadoutReturn = "lobby"; renderLoadout(); show("loadout"); };
@@ -303,7 +322,7 @@ class NetLobby {
     this.code = code;
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const base = API ? API.replace(/^http/, "ws") : `${proto}://${location.host}`;
-    const q = new URLSearchParams({ id: profile.id, name: profile.name, lo: myLoadout.join(","), sk: mySkin, cm: myCamo });
+    const q = new URLSearchParams({ tk: localStorage.getItem("cw_token") || "", lo: myLoadout.join(","), sk: mySkin, cm: myCamo });
     if (mm) q.set("mm", "1");
     this.ws = new WebSocket(`${base}/api/lobby/${code}/ws?${q}`);
     this.ws.onmessage = (e) => handleServerMsg(JSON.parse(e.data));
@@ -567,6 +586,7 @@ function startGame(m) {
   const names = new Map(m.players.map((p) => [p.id, p]));
   const meInfo = names.get(profile.id);
   game = {
+    startedAt: performance.now(),
     map, names,
     miniLayer: buildMapLayer(map, 180 / Math.max(map.w, map.h * 1.5)),
     snaps: [], base: null, disp: null, pending: [], seq: 0, latest: null,
@@ -715,8 +735,9 @@ function handleEvent(ev, s) {
   }
 }
 function reward(kind, label) {
-  const n = REWARDS[kind][transport && transport.local ? 1 : 0];
-  addCoins(n);
+  const bots = transport && (transport.local || (lobby && lobby.players.some((p) => p.bot)));
+  const n = REWARDS[kind][bots ? 1 : 0];
+  addCoinsPreview(n);
   game.earned = (game.earned || 0) + n;
   const d = document.createElement("div");
   d.className = "coinpop";
@@ -839,6 +860,16 @@ function onEnd(m) {
   if (game && myTeam === m.winner) reward("match", "Match gewonnen");
   $("endCoins").textContent = game && game.earned ? `+${game.earned} 🪙` : "";
   showCoins();
+  // Münzen vom Server bestätigen lassen
+  if (transport && transport.local && mine) {
+    api("reward", { kills: mine.kills, rounds: sc[myTeam] || 0, won: myTeam === m.winner, dur: (performance.now() - (game.startedAt || 0)) / 1000 })
+      .then((r) => { applyAccount(r.acc); $("endCoins").textContent = r.coins ? `+${r.coins} 🪙` : ""; })
+      .catch(() => {});
+  } else if (m.coins && m.coins[profile.id]) {
+    const c = m.coins[profile.id];
+    $("endCoins").textContent = `+${c.earned} 🪙`;
+    if (account.acc && c.total != null) { account.acc.coins = c.total; account.bonus = 0; showCoins(); }
+  }
   const body = $("endBody");
   body.innerHTML = "";
   const sorted = [...m.results].sort((a, b) => a.team - b.team || b.kills - a.kills);
@@ -1306,3 +1337,152 @@ function sfx(kind, dist = 0) {
 }
 
 show("menu");
+
+// ---------------- Anmeldung ----------------
+let refreshing = false;
+async function refreshAccount() {
+  if (refreshing) return;
+  refreshing = true;
+  try { applyAccount((await api("me")).acc); } catch (e) { if (e.status === 401 || e.status === 403) logout(e.message); }
+  refreshing = false;
+}
+function logout(msg) {
+  const tk = localStorage.getItem("cw_token");
+  if (tk && !msg) api("logout").catch(() => {});
+  localStorage.removeItem("cw_token");
+  setAccount(null);
+  if (transport) { leaving = true; transport.close(); transport = null; }
+  stopGame();
+  setRegMode(false);
+  show("login");
+  if (msg) $("loginMsg").textContent = msg;
+}
+async function doLogin(register) {
+  const name = $("loginName").value.trim();
+  const pass = $("loginPass").value;
+  $("loginMsg").textContent = "";
+  if (!name || !pass) { $("loginMsg").textContent = "Bitte Name und Passwort eingeben"; return; }
+  if (register && pass !== $("loginPass2").value) { $("loginMsg").textContent = "Die Passwörter sind nicht gleich"; return; }
+  $("btnLogin").disabled = $("btnRegister").disabled = true;
+  try {
+    const body = { name, pass };
+    if (register) {
+      // Münzen und Käufe von früher (auf diesem Gerät) übernehmen
+      body.coins = Number(localStorage.getItem("cw_coins") || 0);
+      try { body.owned = JSON.parse(localStorage.getItem("cw_owned") || "[]"); } catch {}
+    }
+    const r = await fetch(API + "/api/account/" + (register ? "register" : "login"), { method: "POST", body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "Server nicht erreichbar");
+    localStorage.setItem("cw_token", d.token);
+    if (register) { localStorage.removeItem("cw_coins"); localStorage.removeItem("cw_owned"); }
+    $("loginPass").value = $("loginPass2").value = "";
+    applyAccount(d.acc, true);
+    show("menu");
+    toast(register ? `Willkommen, ${d.acc.name}! Dein Account ist erstellt.` : `Willkommen zurück, ${d.acc.name}!`);
+  } catch (e) {
+    $("loginMsg").textContent = e.message;
+  }
+  $("btnLogin").disabled = $("btnRegister").disabled = false;
+}
+let regMode = false;
+function setRegMode(on) {
+  regMode = on;
+  $("loginPass2Row").classList.toggle("hidden", !on);
+  $("loginTitle").textContent = on ? "Account erstellen" : "Anmelden";
+  $("btnLogin").classList.toggle("hidden", on);
+  $("btnRegister").classList.toggle("hidden", !on);
+  $("loginSwitch").textContent = on ? "Ich habe schon einen Account" : "Neu hier? Account erstellen";
+  $("loginMsg").textContent = "";
+}
+$("loginSwitch").onclick = () => setRegMode(!regMode);
+$("btnLogin").onclick = () => doLogin(false);
+$("btnRegister").onclick = () => doLogin(true);
+for (const id of ["loginName", "loginPass", "loginPass2"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(regMode); });
+$("btnLogout").onclick = () => { if (confirm("Abmelden?")) logout(); };
+
+(async function boot() {
+  if (!localStorage.getItem("cw_token")) { show("login"); return; }
+  try {
+    applyAccount((await api("me")).acc, true);
+    show("menu");
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) logout(e.message === "Bitte neu anmelden" ? "" : e.message);
+    else { show("login"); $("loginMsg").textContent = "Server nicht erreichbar – bitte später nochmal versuchen"; }
+  }
+})();
+
+// ---------------- Admin ----------------
+async function loadAdmin() {
+  const box = $("adminList");
+  box.innerHTML = '<p class="muted">Lädt…</p>';
+  try {
+    const r = await api("admin/users", { q: $("adminSearch").value });
+    $("adminCount").textContent = `${r.total} Accounts`;
+    box.innerHTML = "";
+    for (const u of r.users) box.appendChild(adminRow(u));
+    if (!r.users.length) box.innerHTML = '<p class="muted">Keine Spieler gefunden</p>';
+  } catch (e) { box.innerHTML = ""; toast("❌ " + e.message); }
+}
+function adminRow(u) {
+  const row = document.createElement("div");
+  row.className = "admin-row" + (u.banned ? " banned" : "");
+  const info = document.createElement("div");
+  info.className = "admin-info";
+  const nm = document.createElement("b");
+  nm.textContent = u.name + (u.admin ? " 🛡️" : "") + (u.banned ? " · gesperrt" : "");
+  const sub = document.createElement("small");
+  sub.className = "muted";
+  sub.textContent = `🪙 ${u.coins}` + (u.last ? ` · zuletzt ${new Date(u.last).toLocaleDateString("de-DE")}` : "");
+  info.append(nm, sub);
+  const act = document.createElement("div");
+  act.className = "admin-act";
+  const amt = document.createElement("input");
+  amt.type = "number"; amt.placeholder = "Münzen"; amt.value = "500";
+  const give = document.createElement("button");
+  give.className = "btn small"; give.textContent = "Geben";
+  give.onclick = async () => {
+    const n = Math.floor(Number(amt.value));
+    if (!n) return;
+    try {
+      const r = await api("admin/coins", { target: u.name, amount: n });
+      if (r.me) applyAccount(r.me);
+      row.replaceWith(adminRow(r.user));
+      toast(`${n > 0 ? "+" : ""}${n} 🪙 für ${u.name}`);
+    } catch (e) { toast("❌ " + e.message); }
+  };
+  const ban = document.createElement("button");
+  ban.className = "btn small " + (u.banned ? "" : "danger");
+  ban.textContent = u.banned ? "Entsperren" : "Bannen";
+  ban.onclick = async () => {
+    if (!u.banned && !confirm(`${u.name} wirklich bannen?`)) return;
+    try {
+      const r = await api("admin/ban", { target: u.name, ban: !u.banned });
+      row.replaceWith(adminRow(r.user));
+      toast(r.user.banned ? `🚫 ${u.name} ist gesperrt` : `✅ ${u.name} ist entsperrt`);
+    } catch (e) { toast("❌ " + e.message); }
+  };
+  act.append(amt, give);
+  if (u.name.toLowerCase() !== profile.name.toLowerCase()) act.append(ban);
+  row.append(info, act);
+  return row;
+}
+$("btnAdmin").onclick = () => { show("admin"); loadAdmin(); };
+$("adminSearch").addEventListener("input", () => { clearTimeout(loadAdmin._t); loadAdmin._t = setTimeout(loadAdmin, 300); });
+
+// ---------------- Automatische Updates ----------------
+async function checkVersion() {
+  try {
+    const r = await fetch(API + "/api/version", { cache: "no-store" });
+    const v = (await r.json()).version;
+    if (!myVersion) { myVersion = v; return; }
+    if (v && v !== myVersion && !updateReady) {
+      updateReady = true;
+      if (!game && !transport) { toast("🔄 Neues Update – wird geladen…", 1500); setTimeout(() => location.reload(), 1200); }
+      else toast("🔄 Ein Update ist da – es wird nach dem Spiel geladen", 4000);
+    }
+  } catch {}
+}
+checkVersion();
+setInterval(checkVersion, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });

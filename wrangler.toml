@@ -14,6 +14,14 @@ class_name = "Matchmaker"
 name = "LEADERBOARD"
 class_name = "Leaderboard"
 
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Accounts"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Lobby", "Matchmaker", "Leaderboard"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Accounts"]

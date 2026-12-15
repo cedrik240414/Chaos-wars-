@@ -1,4 +1,4 @@
-// Münzen & Shop (wird im Browser gespeichert)
+// Münzen & Shop – Preise/Belohnungen (auch vom Server benutzt) und der angemeldete Account
 export const PRICES = {
   ar: 0, pistol: 0, knife: 0, grenade: 0,
   smg: 250, shotgun: 300, dmr: 450, sniper: 500, lmg: 600,
@@ -11,27 +11,19 @@ export const PRICES = {
 // Belohnungen [online, gegen Bots]
 export const REWARDS = { kill: [25, 10], round: [20, 8], match: [75, 25] };
 
+// Der Account liegt auf dem Server; hier nur die zuletzt geladene Kopie
+export const account = { acc: null, bonus: 0 };
+export function setAccount(acc) {
+  account.acc = acc;
+  account.bonus = 0;
+}
 export function getCoins() {
-  return Number(localStorage.getItem("cw_coins") || 0);
+  return (account.acc ? account.acc.coins : 0) + account.bonus;
 }
-export function addCoins(n) {
-  const c = Math.max(0, getCoins() + n);
-  localStorage.setItem("cw_coins", String(c));
-  return c;
-}
-function owned() {
-  try { return new Set(JSON.parse(localStorage.getItem("cw_owned") || "[]")); } catch { return new Set(); }
+// Anzeige im Spiel sofort erhöhen – der Server schreibt die Münzen selbst gut
+export function addCoinsPreview(n) {
+  account.bonus += n;
 }
 export function isOwned(key) {
-  return (PRICES[key] || 0) === 0 || owned().has(key);
-}
-export function buy(key) {
-  if (isOwned(key)) return true;
-  const price = PRICES[key] || 0;
-  if (getCoins() < price) return false;
-  addCoins(-price);
-  const o = owned();
-  o.add(key);
-  localStorage.setItem("cw_owned", JSON.stringify([...o]));
-  return true;
+  return (PRICES[key] || 0) === 0 || !!(account.acc && account.acc.owned.includes(key));
 }

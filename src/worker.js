@@ -2,7 +2,13 @@
 import { createGame, addPlayer, removePlayer, setInput, step, snapshot, results, cleanLoadout } from "../public/js/sim.js";
 import { MAPS, DEFAULT_MAP } from "../public/js/maps.js";
 import { cleanSkin, cleanCamo } from "../public/js/skins.js";
-import STATIC from "./static-assets.js";
+import STATIC, { VERSION } from "./static-assets.js";
+import { Accounts, ownsItem, accountId } from "./accounts.js";
+import { REWARDS } from "../public/js/shop.js";
+export { Accounts };
+
+const accounts = (env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName("global"));
+const ACCOUNT_ROUTES = new Set(["register", "login", "me", "logout", "prefs", "buy", "reward", "admin/users", "admin/coins", "admin/ban"]);
 
 const decoded = new Map();
 function serveStatic(path) {
@@ -50,7 +56,16 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === "/api/health") return json({ ok: true });
+    if (path === "/api/health") return json({ ok: true, version: VERSION });
+    if (path === "/api/version") return json({ version: VERSION });
+
+    let am = path.match(/^\/api\/account\/([a-z]+(?:\/[a-z]+)?)$/);
+    if (am && ACCOUNT_ROUTES.has(am[1])) {
+      if (request.method !== "POST") return json({ error: "POST erwartet" }, 405);
+      const body = await request.text();
+      if (body.length > 4000) return json({ error: "Zu groß" }, 413);
+      return accounts(env).fetch("https://acc/" + am[1], { method: "POST", body });
+    }
 
     if (path === "/api/lobby" && request.method === "POST") {
       return json({ code: newCode() });
@@ -111,12 +126,23 @@ export class Lobby {
   async fetch(request) {
     const url = new URL(request.url);
     this.code = url.searchParams.get("code") || this.code;
-    const id = cleanId(url.searchParams.get("id"));
-    const name = cleanName(url.searchParams.get("name"));
-    const loadout = cleanLoadout(url.searchParams.get("lo") || "", false);
-    const skin = cleanSkin(url.searchParams.get("sk"), false);
-    const camo = cleanCamo(url.searchParams.get("cm"), false);
-    if (url.searchParams.get("mm") === "1" && this.members.size === 0) {
+    // Anmeldung über den Account-Token
+    let auth = null;
+    try {
+      const r = await accounts(this.env).fetch("https://acc/auth", { method: "POST", body: JSON.stringify({ token: url.searchParams.get("tk") || "" }) });
+      auth = await r.json();
+    } catch {}
+    const acc = auth && auth.acc;
+    const id = acc ? acc.id : null;
+    const name = acc ? acc.name : "";
+    const owned = new Set(acc ? acc.owned : []);
+    let loadout = cleanLoadout(url.searchParams.get("lo") || "", false);
+    loadout = loadout.map((w, i) => (ownsItem(owned, w) ? w : cleanLoadout("", false)[i]));
+    let skin = cleanSkin(url.searchParams.get("sk"), false);
+    if (!ownsItem(owned, "skin:" + skin)) skin = "wald";
+    let camo = cleanCamo(url.searchParams.get("cm"), false);
+    if (!ownsItem(owned, "camo:" + camo)) camo = "standard";
+    if (id && url.searchParams.get("mm") === "1" && this.members.size === 0) {
       this.matchmade = true;
       this.mapId = ["arena", "lagerhalle", "insel", "kleinstadt", "hochhaus"][Math.floor(Math.random() * 5)];
     }
@@ -125,8 +151,8 @@ export class Lobby {
     server.accept();
 
     if (!id) {
-      server.send(JSON.stringify({ t: "error", msg: "Ungültige Spieler-ID" }));
-      server.close(1008, "bad id");
+      server.send(JSON.stringify({ t: "error", msg: (auth && auth.error) || "Bitte neu anmelden" }));
+      server.close(1008, "auth");
       return new Response(null, { status: 101, webSocket: client });
     }
     const humans = [...this.members.values()].filter((x) => !x.bot);
@@ -149,8 +175,11 @@ export class Lobby {
       mem.loadout = loadout;
       mem.skin = skin;
       mem.camo = camo;
+      mem.owned = owned;
+      mem.lower = auth.lower;
+      mem.token = url.searchParams.get("tk");
     } else {
-      mem = { id, name, team: this.smallerTeam(), bot: false, ws: server, loadout, skin, camo };
+      mem = { id, name, team: this.smallerTeam(), bot: false, ws: server, loadout, skin, camo, owned, lower: auth.lower, token: url.searchParams.get("tk") };
       this.members.set(id, mem);
       if (this.game && !this.game.over) {
         addPlayer(this.game, mem);
@@ -229,10 +258,7 @@ export class Lobby {
         if (this.game && this.phase === "game") setInput(this.game, mem.id, msg);
         break;
       case "loadout":
-        mem.loadout = cleanLoadout(msg.lo, false);
-        mem.skin = cleanSkin(msg.skin, false);
-        mem.camo = cleanCamo(msg.camo, false);
-        this.broadcastLobby();
+        this.applyLoadout(mem, msg);
         break;
       case "ping":
         ws.send(JSON.stringify({ t: "pong", c: msg.c }));
@@ -317,6 +343,24 @@ export class Lobby {
     }
   }
 
+  async applyLoadout(mem, msg) {
+    const lo = cleanLoadout(msg.lo, false);
+    const sk = cleanSkin(msg.skin, false), cm = cleanCamo(msg.camo, false);
+    const ok = () => lo.every((w) => ownsItem(mem.owned, w)) && ownsItem(mem.owned, "skin:" + sk) && ownsItem(mem.owned, "camo:" + cm);
+    if (!ok() && mem.token) {
+      // evtl. gerade gekauft: Besitz neu laden
+      try {
+        const r = await accounts(this.env).fetch("https://acc/auth", { method: "POST", body: JSON.stringify({ token: mem.token }) });
+        const a = await r.json();
+        if (a.acc) mem.owned = new Set(a.acc.owned);
+      } catch {}
+    }
+    if (lo.every((w) => ownsItem(mem.owned, w))) mem.loadout = lo;
+    if (ownsItem(mem.owned, "skin:" + sk)) mem.skin = sk;
+    if (ownsItem(mem.owned, "camo:" + cm)) mem.camo = cm;
+    this.broadcastLobby();
+  }
+
   shuffleTeams() {
     const list = [...this.members.values()];
     for (let i = list.length - 1; i > 0; i--) {
@@ -392,7 +436,25 @@ export class Lobby {
         ratings = null;
       }
     }
-    this.broadcast({ t: "end", winner: g.winner, results: res, ratings, score: g.score, ranked: this.ranked });
+    // Münzen gutschreiben (mit Bots in der Lobby gibt es die Bot-Sätze)
+    let coins = null;
+    try {
+      const R = res.some((p) => p.bot) ? 1 : 0;
+      const awards = [];
+      const earned = {};
+      for (const p of res) {
+        const mem = this.members.get(p.id);
+        if (p.bot || !mem || !mem.lower) continue;
+        const n = p.kills * REWARDS.kill[R] + (g.score[p.team] || 0) * REWARDS.round[R] + (p.team === g.winner ? REWARDS.match[R] : 0);
+        earned[p.id] = n;
+        awards.push({ lower: mem.lower, coins: n });
+      }
+      const r = await accounts(this.env).fetch("https://acc/award", { method: "POST", body: JSON.stringify({ awards }) });
+      const totals = await r.json();
+      coins = {};
+      for (const id in earned) coins[id] = { earned: earned[id], total: totals[id] };
+    } catch {}
+    this.broadcast({ t: "end", winner: g.winner, results: res, ratings, score: g.score, ranked: this.ranked, coins });
     this.broadcastLobby();
     // nach 10 Sekunden zurück in die Lobby
     this.timer = setTimeout(() => this.stopGame(), 10000);

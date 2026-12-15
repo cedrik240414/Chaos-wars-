@@ -6,6 +6,9 @@ das Team, das zuerst **2 Runden** gewinnt (Best of 3), gewinnt das Match. Die Te
 Live: https://chaos-wars.cedrikve.workers.dev
 
 ## Features
+- Accounts mit Name + Passwort: Münzen, gekaufte Waffen/Skins und Ausrüstung liegen auf dem Server (auf jedem Gerät anmelden)
+- Admin (Account `crim`): Münzen an Spieler oder sich selbst geben, Spieler bannen/entsperren
+- Automatische Updates: Nach einem Deploy lädt sich das Spiel von selbst neu (mitten im Spiel erst nach dem Match)
 - Ego-Perspektive in 3D (three.js), Maus/Tastatur und Touch-Steuerung (Handy/Tablet)
 - 5 große Karten: **Kleinstadt** (Häuser, Kirche, Marktplatz), **Hochhaus** (Büroetage im 40. Stock), Lagerhalle, Insel, Arena
 - Springen (Leertaste / ⤒) mit Sprung- und Laufanimationen; über niedrige Mauern, Autos, Zäune und Tische springen
