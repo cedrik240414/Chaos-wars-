@@ -48,6 +48,18 @@ function toast(msg, ms = 2800) {
 document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => show("menu")));
 $("btnHelp").onclick = () => show("help");
 
+// iOS ignoriert user-scalable=no: Doppeltipp- und Pinch-Zoom selbst verhindern
+for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+document.addEventListener("dblclick", (e) => e.preventDefault(), { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener("touchend", (e) => {
+  const now = Date.now();
+  const tag = e.target && e.target.tagName;
+  if (now - lastTouchEnd < 350 && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") e.preventDefault();
+  lastTouchEnd = now;
+}, { passive: false });
+document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
 const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
 if (isTouch) document.body.classList.add("touch");
 
